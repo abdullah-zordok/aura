@@ -257,6 +257,7 @@ export type Item = {
   ids: number[];
   size: number;
   text: string;
+  redacted?: boolean;
   wrap: boolean;
   options?: number[];
   ribbon: number;
@@ -275,9 +276,10 @@ export const fresh = (id: number): Item => ({
 });
 export function key(i: Item) {
   return JSON.stringify([
-    i.ids.toSorted(),
+    i.ids.slice().sort(),
     i.size,
     i.text,
+    !!i.redacted,
     i.wrap,
     i.ribbon,
     i.card,
@@ -312,7 +314,7 @@ export function unit(i: Item) {
   const sku = scents[i.ids[0]]?.sizes[i.size];
   if (i.ids.length !== 1 || !sku?.available || letters(i.text).length > 14)
     throw Error("Invalid selection");
-  return sku.price + (i.text.trim() ? 3000 : 0) + extra;
+  return sku.price + (i.text.trim() || i.redacted ? 3000 : 0) + extra;
 }
 export function add(b: Line[], i: Item, qty = 1) {
   unit(i);

@@ -1,3 +1,4 @@
+import { mountCloud } from "./cloud/client.ts";
 import { reflection } from "./reflection.ts";
 import { parseMl, limitMl, bundle, commitBundle } from "./volume.ts";
 import { giftFace, drawGift, fileName } from "./gift-image.ts";
@@ -253,6 +254,8 @@ function begin(ids: number[]) {
   const k = bookKey(ids);
   if (!sessions.has(k)) {
     sessions.set(k, startTrial(ids));
+    if (crypto.randomUUID)
+      newTrialTokens.set(sessions.get(k)!, crypto.randomUUID());
     changed.add(k);
   }
   trial = sessions.get(k);
@@ -1307,7 +1310,7 @@ function order(mode: string) {
     review = mode === "review",
     rows = done ? receipt : bag;
   return `<h1>${done ? t("إيصال تجريبي", "Demo receipt") : review ? t("مراجعة الطلب", "Review order") : t("السلة", "Bag")}</h1>
- <p>${t("التجربة بلا دفع أو شحن. تُمسح السلة والإهداءات والإيصال عند تحديث الصفحة.", "No payment or delivery. Reloading clears your bag, messages and receipt.")}</p>
+ <p>${t("التجربة بلا دفع أو شحن. التحديث يمسح السلة والإيصال المحليين. الحفظ السحابي يستثني نصوص الهدايا.", "No payment or delivery. Reload clears local bag and receipt. Cloud saves omit gift text.")}</p>
  ${done ? receiptTools() : ""}${
    !rows.length
      ? t("لا توجد عناصر. ", "No items. ") + shop()
@@ -1317,7 +1320,7 @@ function order(mode: string) {
              l,
              j,
            ) => `<div class="row"><div>${l.ids.map(name).join(" + ")} · ${l.ids.length === 3 ? "3 × " + ml(2) : ml(scents[l.ids[0]].sizes[l.size].ml)}
- ${l.text ? "<p>" + t("نقش", "Engraved") + " «<bdi>" + (done && privateReceipt ? "•••" : esc(l.text)) + "</bdi>» +" + money(3000) + "</p>" : ""}${l.wrap ? `<p>${t("تغليف · شريط ", "Wrap · Ribbon ")}${tr(ribbons[l.ribbon])} +${money(2000)}</p>${l.card ? t("بطاقة ", "Card ") + tr(cards[l.card]) + " +" + money(1000) + (done && privateReceipt ? "" : stationery(l)) : ""}` : ""}<p>${num(l.qty)} × ${money(unit(l))} = ${money(unit(l) * l.qty)}</p></div>
+ ${l.redacted ? "<p>" + t("نقش محفوظ دون النص. أعد إدخاله عند التعديل.", "Engraving included without text. Re-enter when editing.") + " +" + money(3000) + "</p>" : l.text ? "<p>" + t("نقش", "Engraved") + " «<bdi>" + (done && privateReceipt ? "•••" : esc(l.text)) + "</bdi>» +" + money(3000) + "</p>" : ""}${l.wrap ? `<p>${t("تغليف · شريط ", "Wrap · Ribbon ")}${tr(ribbons[l.ribbon])} +${money(2000)}</p>${l.card ? t("بطاقة ", "Card ") + tr(cards[l.card]) + " +" + money(1000) + (done && privateReceipt ? "" : stationery(l)) : ""}` : ""}<p>${num(l.qty)} × ${money(unit(l))} = ${money(unit(l) * l.qty)}</p></div>
  ${done && l.ids.length === 3 ? btn("record:" + j, bookTitle(), "primary") + btn("blindReceipt:" + j, blindTitle()) : ""}${done || review ? "" : `<div>${btn("minus:" + j, '−<span class="sr">' + t("تقليل الكمية", "Decrease quantity") + "</span>", "", l.qty === 1)}${btn("plus:" + j, '+<span class="sr">' + t("زيادة الكمية", "Increase quantity") + "</span>")}${btn("edit:" + j, t("تعديل", "Edit"))}${btn("remove:" + j, t("حذف", "Remove"), "plain")}</div>`}</div>`,
          )
          .join("") +
@@ -3516,7 +3519,7 @@ app.onclick = (e) => {
         swap = -1;
         go("discovery");
       } else {
-        draft = { ...l, ids: l.ids.slice() };
+        draft = { ...l, redacted: false, ids: l.ids.slice() };
         go(product(l.ids[0]));
       }
       return;
@@ -3607,5 +3610,204 @@ app.onclick = (e) => {
   save();
   render('[data-do="' + action + '"]');
 };
+// Explicit cloud snapshots only. Free-form fields never cross this boundary.
+const newTrialTokens = new WeakMap<Trial, string>();
+const vaultKey = "aura-cloud-codes-v1",
+  handoffKey = "aura-cloud-restore-v1";
+type Codes = Record<string, number[]>;
+function codes(): Codes {
+  return JSON.parse(localStorage.getItem(vaultKey) ?? "{}");
+}
+function publicLine(l: Line) {
+  return {
+    ids: l.ids,
+    size: l.size,
+    qty: l.qty,
+    wrap: l.wrap,
+    card: l.card,
+    ribbon: l.ribbon,
+    engraved: !!l.text.trim() || !!l.redacted,
+    options: l.options ?? null,
+  };
+}
+function captureAura() {
+  const vault = codes();
+  const trials = [...sessions.values()]
+    .sort((a, b) => Number(b === trial) - Number(a === trial))
+    .map((x) => {
+      const token =
+        newTrialTokens.get(x) ??
+        Object.keys(vault).find((k) => vault[k].join() === x.ids.join()) ??
+        crypto.randomUUID();
+      newTrialTokens.set(x, token);
+      vault[token] = x.ids;
+      return {
+        token,
+        ids: x.stage === 2 ? x.ids : null,
+        entries: x.entries,
+        cursor: x.cursor,
+        time: x.time,
+        stage: x.stage,
+        pick: x.pick,
+      };
+    });
+  localStorage.setItem(vaultKey, JSON.stringify(vault));
+  const journal = new Map(books.map((b) => [bookKey(b.ids), b]));
+  pendingBooks.forEach((v, k) => journal.set(k, v));
+  return {
+    version: 1,
+    en,
+    favorites: fav,
+    comparison: duo,
+    phase,
+    answers,
+    discovery: kit.ids,
+    allowed,
+    journal: [...journal.values()],
+    trials,
+    cart: bag.map(publicLine),
+    order: receipt.map(publicLine),
+  };
+}
+type AuraState = ReturnType<typeof captureAura> & {
+  computed: {
+    recommendations: { id: number }[];
+    cartTotal: number;
+    orderTotal: number;
+  };
+};
+function revive(row: ReturnType<typeof publicLine>): Line {
+  const { engraved, options, ...fields } = row;
+  const line = {
+    ...fresh(row.ids[0]),
+    ...fields,
+    redacted: engraved,
+    options: options ?? undefined,
+  };
+  unit(line);
+  return line;
+}
+function restoreAura(s: AuraState) {
+  const vault = codes();
+  const restored = s.trials.map(({ token, ids, ...x }) => {
+    const order = ids ?? vault[token];
+    if (!order) throw Error("Missing local test key");
+    vault[token] = order;
+    return { ...x, ids: order };
+  });
+  const blind = JSON.stringify({ version: 1, books: restored }),
+    journal = JSON.stringify({ version: 1, books: s.journal });
+  parseTrials(blind);
+  decode(journal);
+  if (
+    total(s.cart.map(revive)) !== s.computed.cartTotal ||
+    total(s.order.map(revive)) !== s.computed.orderTotal
+  )
+    throw Error("Stale pricing");
+  const entries: [Storage, string, string][] = [
+    [
+      localStorage,
+      "aura-v1",
+      JSON.stringify({
+        version: 1,
+        en: s.en,
+        fav: s.favorites,
+        answers: s.answers,
+      }),
+    ],
+    [localStorage, journalKey, journal],
+    [localStorage, trialKey, blind],
+    [localStorage, vaultKey, JSON.stringify(vault)],
+    [
+      sessionStorage,
+      handoffKey,
+      JSON.stringify({
+        cart: s.cart,
+        order: s.order,
+        comparison: s.comparison,
+        phase: s.phase,
+        discovery: s.discovery,
+        allowed: s.allowed,
+      }),
+    ],
+  ];
+  const undo = entries.map(([db, k]) => db.getItem(k));
+  try {
+    entries.forEach(([db, k, v]) => db.setItem(k, v));
+  } catch (err) {
+    entries.forEach(([db, k], j) =>
+      undo[j] === null ? db.removeItem(k) : db.setItem(k, undo[j]!),
+    );
+    throw err;
+  }
+}
+function loadHandoff() {
+  try {
+    const raw = sessionStorage.getItem(handoffKey);
+    if (!raw) return;
+    sessionStorage.removeItem(handoffKey);
+    const s = JSON.parse(raw) as AuraState;
+    const lines = s.cart.map(revive),
+      last = s.order.map(revive);
+    if (
+      !valid(s.comparison, scents.length) ||
+      s.comparison.length !== 2 ||
+      !valid(s.discovery, scents.length) ||
+      ![0, 1, 2].includes(s.phase)
+    )
+      return;
+    bag = lines;
+    receipt = last;
+    duo = s.comparison;
+    phase = s.phase;
+    allowed = s.allowed;
+    kit = { ...emptySet(), ids: s.discovery, options: allowed ?? undefined };
+    if (path() === "finder" && answers.slice(0, 4).every((a) => a.length))
+      step = 5;
+  } catch {
+    /* A blocked session store leaves offline navigation available. */
+  }
+}
+loadHandoff();
 if (path() === "taste") initTaste();
 render();
+mountCloud({
+  capture: captureAura,
+  restore(s: AuraState) {
+    if (s.trials.some((x) => !x.ids && !codes()[x.token])) {
+      alert(
+        t(
+          "ترتيب الاختبار المخفي غير متاح على هذا المتصفح. بقيت بياناتك كما هي.",
+          "This browser lacks the hidden test key. Local data was kept.",
+        ),
+      );
+      throw Error("Missing key");
+    }
+    restoreAura(s);
+  },
+  reset() {
+    for (const k of ["aura-v1", journalKey, trialKey, vaultKey])
+      localStorage.removeItem(k);
+    sessionStorage.removeItem(handoffKey);
+  },
+  summary(s: AuraState) {
+    const items = s.computed.recommendations
+      .map((r) => shortName(r.id))
+      .join(" · ");
+    return [
+      t("إجمالي السلة ", "Bag total ") +
+        num(s.computed.cartTotal / 100) +
+        t(" ر.س", " SAR"),
+      items
+        ? t("ترشيحاتك · ", "Your picks · ") + items
+        : t(
+            "أجب عن أسئلة الاكتشاف لترشيحاتك.",
+            "Use the finder for recommendations.",
+          ),
+      t(
+        "نصوص الهدايا لا تُحفظ. احتفظ ببيانات المتصفح للاختبارات المخفية.",
+        "Gift text excluded. Keep browser data for hidden tests.",
+      ),
+    ].join(" ");
+  },
+});

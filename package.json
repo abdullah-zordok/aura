@@ -4,19 +4,27 @@
   "type": "module",
   "scripts": {
     "dev": "node dev.mjs",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run build:api",
     "test": "node --test qa/domain.test.mjs",
     "smoke": "node qa/smoke.mjs",
-    "check": "npm run test && npm run build && npm run smoke"
+    "check": "npm run test && npm run build && npm run smoke",
+    "build:api": "tsc -p tsconfig.backend.json && node server/build.mjs",
+    "test:api": "node --experimental-strip-types --test qa/domain-cloud.test.mjs && node --experimental-strip-types qa/cloud.mjs",
+    "preview:api": "node server/preview.mjs"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-arabic": "^5.2.5",
-    "@fontsource/cormorant-garamond": "^5.2.5"
+    "@fontsource/cormorant-garamond": "^5.2.5",
+    "drizzle-orm": "^0.45.1",
+    "postgres": "^3.4.11",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "playwright": "^1.56.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.9.3",
     "vite": "^7.2.0",
-    "prettier": "^3.10.2"
+    "esbuild": "0.28.2"
   }
 }
