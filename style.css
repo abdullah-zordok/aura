@@ -77,9 +77,8 @@ button:disabled {
   opacity: 0.53;
   cursor: default;
 }
-a:active,
-button:active {
-  transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  a:active, button:active {transform: scale(0.97)}
 }
 :focus-visible {
   outline: 3px solid #159e80;
@@ -523,8 +522,8 @@ output {
   .hero .under:hover {
     color: #a2d8c7;
   }
-  .photo:hover svg {
-    transform: scale(1.07);
+  @media (prefers-reduced-motion: no-preference) {
+    .photo:hover svg {transform: scale(1.07)}
   }
 }
 @media (max-width: 1000px) {
@@ -720,10 +719,11 @@ output {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before, *::after {
     animation: none !important;
     transition: none !important;
   }
+  .cardButtons :is(button,a):active {box-shadow:inset 0 0 0 2px currentColor}
 }
 
 .sr {
@@ -1302,12 +1302,7 @@ textarea {
     font-size: 12px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
+
 .slot {
   grid-template-columns: 100%;
   justify-content: stretch;
@@ -2357,9 +2352,9 @@ textarea {
   background: #c1f8e2;
   color: #061e18;
 }
-.hero .actions .primary:active {
-  transform: translateY(3px);
-  box-shadow: none;
+.hero .actions .primary:active {box-shadow:none}
+@media (prefers-reduced-motion: no-preference) {
+  .hero .actions .primary:active {transform:translateY(3px)}
 }
 .closetTitle h1,
 .shelfBar,
@@ -5729,4 +5724,405 @@ dialog.volModal {
   .refLine > span:first-child {
     overflow-wrap: anywhere;
   }
+}
+
+/* AURA · type, contrast and reading rhythm */
+.inner h1, .inner h2, .inner h3 { text-wrap: balance; }
+.inner h1 { line-height: 1.3; }
+:lang(ar) .inner h1 { font-weight: 620; line-height: 1.52; }
+html[lang=en] .inner :is(h1,.refTop h2,.blindRate h2) {
+  font-family: "Cormorant Garamond",serif;
+  font-weight: 500;
+  letter-spacing: -.028em;
+  line-height: 1.08;
+}
+html[lang=en] .inner > h1,
+html[lang=en] .quiz h1,
+html[lang=en] .discovery h1 {font-size:clamp(39px,4.9vw,72px)}
+html[lang=en] .sectionTitle h1 {font-size:clamp(36px,4.4vw,66px)}
+.inner > .plain { margin-bottom: 12px; color: var(--green); font-weight: 520; }
+.inner :is(label,.sampleHead,.cardCost,.notePath strong) {font-weight:600}
+.inner :is(p,.row) {text-wrap:pretty}
+.inner > p, .inner .product > div + div > p, .inner .grid article > p {color:#30433c;line-height:1.72}
+.inner :is(button,select,input,textarea) {font-family:inherit}
+.inner :is(button,select,input):not(.primary,.plain,[aria-pressed=true],.selected):not(:hover) {border-color:#768d85}
+.inner button:disabled {opacity:.68}
+.inner button.primary,.hero .primary {font-weight:630}
+.inner :is(.quiz,.product,.giftPage)>small,.product>div>small {letter-spacing:.16em;font-weight:600}
+.inner .quiz {max-width:810px;margin-block:clamp(36px,8vh,88px)}
+.quiz h1{margin:14px 0 28px}
+.quiz .choices{gap:12px}
+.quiz .choices button {font-size:17px;line-height:1.45;padding:15px 26px}
+.quiz .actions{margin-top:26px;gap:20px}
+.quiz .actions .primary {min-width:148px}
+.inner .grid.compare article > strong {color:var(--green);font-size:17px}
+.inner .grid.compare article > p {margin:6px 0 12px}
+.inner .grid.compare .cardCost {margin-top:5px}
+.inner .resultTools + p {font-size:15px;color:#435750;margin-bottom:18px}
+.inner .sectionTitle {row-gap:10px}
+.inner .sectionTitle > .under {color:var(--green);font-weight:540}
+.inner .progress span {color:#425851;font-weight:500}
+.inner .progress .here {color:var(--green);font-weight:720}
+.blindRate h3,.refLine b {font-weight:600}
+.blind .refLine,.blind .matrix {line-height:1.55}
+.blind .refLabels,.refMatches,.refLine .noEntry {color:#354e46}
+.blind .refScene h3 {text-shadow:0 1px 6px #001c19}
+.blind .refSummary{margin-block:14px}
+.refTimes button,.timeTabs button,.blindRate .tabs button{font-weight:560}
+.duoPanel .duoText p,.duoPanel .duoText h2,.stage .hint{color:white;text-shadow:0 1px 5px #001e18}
+.duoText .name{line-height:1.1}
+.inner .notePath button:not([aria-pressed=true]):not(:hover) {color:#163d32}
+.inner .notePath .pairNote{font-weight:510}
+.sampleList .picked b,.sampleHead {font-weight:620}
+.inner .sampleList .name {line-height:1.12}
+.inner .product h3{margin-block:18px 10px;font-weight:600}
+.inner .product label{margin-top:16px}
+.inner .row p {margin:6px 0}
+.inner .row p:last-child{font-weight:580;color:var(--green)}
+.inner .row .name {line-height:1.18}
+.inner .sampleHead {padding-block:8px}
+header nav a{font-weight:510}
+@media(min-width:1001px){
+  .inner .product h1 {margin:6px 0 12px}
+  .inner .blindRate h2{font-size:38px}
+  .inner .progress span{font-size:16px}
+  .inner .refLine,.inner .blindRate p{font-size:16px}
+  .inner .refLabels{font-size:15px}
+  .inner .tasteStats p,.duoPanel .duoText p {font-size:17px}
+  .inner .notePath .pairNote{font-size:16px}
+  .inner .quiz .choices button {min-width:130px}
+}
+@media(max-width:1000px){
+  body #labs-cloud{position:absolute;inset:23px auto auto 0}
+  header{padding-left:48px}
+  .inner .blindRate h2{font-size:29px}
+  .inner .duoText p{font-size:15px}
+  .inner .notePath .pairNote{font-size:14px}
+}
+@media(max-width:740px){
+  body #labs-cloud{top:8px}
+  header{padding-left:5vw}
+  html[dir=ltr] header .logo,html[dir=rtl] header>div {margin-left:24px}
+  header nav{gap:4px}
+  header nav a {font-size:clamp(12px,3.42vw,15px)}
+  .inner {padding-top:6px}
+  .inner > .plain{margin-bottom:8px}
+  .inner .quiz {margin-block:28px}
+  .inner .quiz h1 {margin-block:12px 22px}
+  .quiz .choices {gap:10px}
+  .quiz .choices button{flex:1 1 43%;font-size:16px;padding:13px 6px}
+  .quiz .actions {margin-top:22px;gap:8px}
+  .quiz .actions .primary{min-width:108px}
+  .inner .progress span{font-size:13px}
+  .inner .blind .choices button:not(.primary){font-size:14px;padding-inline:6px}
+  .inner .blind .choices{gap:6px}
+  .inner .blindRate h3{margin-block:16px 6px}
+  .inner .blindRate .tabs button,.inner .blind .matrix td{font-size:14px}
+  .inner .refLine{font-size:13.5px}
+  .inner .refScene h3{line-height:1.3}
+  .inner .refTop h2{font-size:23px}
+  html[lang=en] .inner .refTop h2{font-size:27px}
+  .inner .sectionTitle{margin-bottom:16px;column-gap:10px}
+  .inner .sectionTitle h1{margin:0}
+  html[lang=ar] .inner .sectionTitle h1{font-size:26px}
+  .inner .sectionTitle .under{margin-inline:0;font-size:14px}
+  .inner .resultTools{gap:8px;margin-block:14px}
+  .inner .resultTools button{padding-inline:12px}
+  .inner .resultTools .primary{flex-grow:1}
+  .inner .grid.compare{margin-top:14px}
+  .inner .product h1{margin:4px 0 10px}
+  .inner .product>div>p{margin-bottom:12px;font-size:15px}
+  .inner .sampleList button{font-size:14px}
+  .inner .tasteStats p,.inner .tasteBox p,.inner .mixRow p{font-size:14px;line-height:1.65}
+}
+
+/* AURA · comparison header, finder and collection */
+.guide .sectionTitle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px 22px;
+}
+.guide .sectionTitle > .under { margin: 0; }
+.inner .grid.compare {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: clamp(18px,2vw,32px);
+  align-items: stretch;
+}
+.matchCard, .matchDetails, .catalogCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.matchCard {background:white;box-shadow:0 0 0 1px #163d321c}
+.matchHero {
+  display:grid;
+  grid-template-columns: 47% minmax(0,1fr);
+  align-items:center;
+  color:white;
+  isolation:isolate;
+  overflow:hidden;
+  background:radial-gradient(ellipse at 23% 42%,var(--tone),#091d19 67%,#041310);
+}
+[dir=rtl] .matchHero {
+  background:radial-gradient(ellipse at 77% 42%,var(--tone),#091d19 67%,#041310);
+}
+.matchHero .photo {
+  width:100%;
+  height:clamp(210px,18vw,290px);
+  margin:0;
+  overflow:visible;
+  background:none;
+  aspect-ratio:auto;
+}
+.matchHero .photo .bottle {
+  width:83%;
+  height:83%;
+  position:absolute;
+  filter: drop-shadow(7px 10px 10px #0006);
+}
+.matchHero .plant,.catalogCard .plant {
+  position:absolute;
+  inset-inline-start:-32%;
+  bottom:-12%;
+  width:100%;
+  opacity:.32;
+  z-index:-1;
+}
+.matchTitle {padding:16px 10% 16px 4%;text-shadow:0 1px 5px #021410}
+.matchTitle>strong:first-child {
+  display:inline-block;
+  font-size:14px;
+  font-weight:600;
+  color:#ceefe3;
+  padding-bottom:4px;
+  border-bottom:1px solid #9ccebb99;
+}
+.matchTitle h2 {margin:12px 0 4px;line-height:1}
+.matchTitle .name {font-size:clamp(38px,4vw,66px)}
+.matchTitle .cardCost {color:white;font-size:19px}
+.matchDetails {padding:20px 24px 14px;flex:1}
+.matchDetails p {margin:0 0 14px;color:#203b32}
+.matchNotes {
+  margin-top:auto;
+  padding-bottom:16px;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 0;
+  font-weight:550;
+  color:#00543b;
+}
+.matchNotes span + span:before {content:"·";margin-inline:10px;color:#598074}
+.matchDetails .cardButtons {border-top:1px solid #cadad4;padding-top:12px}
+.matchDetails .cardButtons button {padding-inline:16px}
+.matchDetails .cardButtons a {color:var(--green);font-weight:600}
+.matchTools .primary {margin-inline-start:auto}
+.catalogEmpty {grid-column:1/-1;padding:18px 0;border-block:1px solid #c3d3ce}
+.catalogCard .plant {width:74%;opacity:.23}
+.catalogCard .photo {margin-bottom:14px}
+.catalogCard .bottle {position:relative;filter:drop-shadow(4px 8px 6px #0005)}
+.catalogCard .cardButtons {margin-top:auto}
+.catalogCard p {margin:5px 0 12px}
+@media(min-width:1001px){
+  .catalogCard p {display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:4px}
+  .catalogCard .cardCost {margin:0}
+  .catalogCard .cardButtons {border-top:1px solid #cadad4;padding-top:10px}
+  .guide .duoPanel {padding-inline:3%;min-height:320px}
+}
+@media(max-width:1000px){
+  .matchTitle {padding:12px 9px}
+  .matchTitle>span {font-size:14px}
+  .matchTitle .cardCost {font-size:16px}
+  .matchTitle h2 {margin:8px 0 4px}
+  .matchHero .photo {height:183px}
+  .matchDetails {padding:14px 15px 10px;font-size:15px}
+  .matchNotes {font-size:14px;padding-bottom:12px}
+  .matchNotes span + span:before {margin-inline:6px}
+  .matchDetails p {margin:0 0 9px}
+  .matchDetails .cardButtons {padding-top:8px}
+}
+@media(max-width:740px){
+  .inner .guide .sectionTitle {
+    grid-template-columns: auto 1fr;
+    gap:12px;
+    justify-items:start;
+  }
+  .guide .sectionTitle h1 {grid-column:1/-1}
+  .guide .sectionTitle .primary {min-height:44px;padding:8px 16px}
+  .guide .sectionTitle .under {justify-self:end}
+  .inner .grid.compare {grid-template-columns:1fr;gap:20px}
+  .inner .grid .matchCard {margin:0}
+  .matchHero .photo {height:174px}
+  .matchDetails .cardButtons :is(a,button){font-size:14px}
+  .inner .matchTools:has([data-do="duoRank"]) {
+    display:grid;
+    grid-template-columns:1fr 1fr auto;
+    gap:8px;
+  }
+  .inner .matchTools:has([data-do="duoRank"]) button {font-size:14px;padding-inline:4px}
+  .matchTools .primary {grid-column:1/-1;width:100%;min-height:48px}
+  .catalogCard .cardButtons {gap:3px;flex-wrap:wrap}
+  .catalogCard .cardButtons a {padding-inline:2px}
+  .inner .grid .catalogCard {margin-bottom:14px}
+  .catalogCard .name {font-size:31px}
+  .catalogCard p {margin-block:4px 9px}
+}
+
+/* Keep feedback beside the action, including when the selected row disappears. */
+.catalogSummary,.inner .sampleHead {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px 12px;
+  color:var(--green);
+}
+.catalogSummary {
+  justify-content:flex-start;
+  margin:16px 0;
+  font-weight:600;
+}
+.catalogSummary span+span {border-inline-start:1px solid var(--silver);padding-inline-start:12px}
+.catalogEmpty,.noMatches,.actionNote {
+  background:#e2ede8;
+  color:#003424;
+  padding:16px;
+  border:0;
+  border-inline-start:3px solid var(--green);
+}
+.noMatches {max-width:56ch}
+.catalogEmpty strong {font-size:1.18rem}
+.catalogEmpty p {margin:4px 0 14px}
+.actionNote {font-size:14px;line-height:1.6;padding:6px 10px;margin:4px 0 10px}
+.sampleList button:has(.sampleResult) {flex-wrap:wrap;row-gap:3px}
+.sampleList button .sampleResult {flex:1 0 100%;text-align:start;font-size:14px;font-weight:600}
+.sampleList button:disabled {opacity:.68}
+.sampleList button:disabled b {visibility:hidden}
+.catalogEmpty .actionNote {border:0;padding:0;font-weight:600}
+.sampleList button,.cardButtons button,.catalogEmpty button {scroll-margin-block:12px}
+.inner .sampleHead button {margin:0}
+
+/* Place updates below the full row without moving its touch targets. */
+.grid:has(> .actionNote) {grid-auto-flow:row dense}
+.grid > .actionNote {
+  grid-column:1/-1;
+  margin:0;
+  overflow-wrap:anywhere;
+}
+.cardButtons {flex-wrap:wrap}
+.cardButtons :is(button,a) {min-block-size:44px;min-inline-size:44px}
+.catalogCard .cardButtons button {inline-size:5.2em;max-inline-size:100%}
+.cardButtons button span {overflow-wrap:anywhere}
+@media(max-width:740px){
+  .catalogCard .cardButtons {gap:6px}
+  .catalogCard .cardButtons :is(button,a) {flex:1 0 auto;max-inline-size:100%}
+  .grid:has(> .catalogCard) > .actionNote {margin-block-start:-12px}
+}
+
+.actionNote {
+  display:flex;
+  align-items:baseline;
+  gap:9px;
+  padding-block:9px;
+  font-weight:550;
+}
+.actionNote > span {
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:var(--green);
+  color:white;
+  font:700 14px/1 sans-serif;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .actionNote {animation:confirmScent 160ms ease-out}
+}
+@keyframes confirmScent {from {opacity:.72} to {opacity:1}}
+
+/* Blind scent test: time-specific completion and neutral sample states. */
+.blind .progress {gap:12px}
+.blind .progress span {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding-block:10px;
+  border-top:0;
+  border-bottom:2px solid var(--line);
+}
+.blind .progress b,.revealArt > b {
+  display:grid;
+  place-items:center;
+  width:26px;
+  height:26px;
+  border-radius:50%;
+  background:#e0e9e6;
+  color:#314b43;
+  font:600 15px/1 sans-serif;
+}
+.blind .progress :is(.here,.passed) {border-color:var(--green)}
+.blind .progress .passed b {color:var(--green);background:#cceadd}
+.blind .progress .here b {background:var(--green);color:white}
+.blindVials button[aria-pressed] {background:transparent;color:white}
+.blindVials button {position:relative;isolation:isolate}
+.blindVials .active:enabled:before {
+  content:"";position:absolute;z-index:-1;inset:-8px 3% -7px;
+  border:1px solid #bdffdf75;border-radius:80px 80px 16px 16px;
+  background:linear-gradient(#8bffd72b,#afffe907 66%,#b5ffde1c);
+}
+.blindVials button > span:last-child {
+  font:600 16px/1.4 "Noto Sans Arabic Variable",sans-serif;
+  min-width:60px;padding:4px 7px;border:0;
+}
+.blindVials .active:enabled > span:last-child {background:#b9f4dc;color:#003424;border-radius:18px}
+.blindVials button:focus-visible {outline-color:#c3ffea}
+.trialHeading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.blind .trialHeading h2 {margin:0}
+.trialCount,.trialNext span {font-size:15px;font-weight:600;color:var(--green)}
+.trialCount {padding:4px 10px;background:#dfefe9;border-inline-start:3px solid var(--green)}
+.trialCount bdi {font-variant-numeric:tabular-nums}
+.blind .trialNext {margin-block:18px 0;column-gap:14px}
+.blindRate .choices:not(.trialNext) button {flex:auto}
+.blindRate h2 {scroll-margin-block:20px}
+.blind .matrix .shared {background:#dbefe6}
+.revealed .lineup {align-items:stretch}
+.lineup button {border:1px solid #b6c8c1;gap:3px;padding:0 0 14px;overflow:hidden}
+.lineup button[aria-pressed=true] {background:var(--green);color:white;box-shadow:0 0 0 2px var(--green)}
+.lineup .name {margin-block:8px 0;line-height:1.2}
+.lineup strong {font-size:15px}
+.revealArt {position:relative}
+.revealArt > b {position:absolute;top:10px;left:10px;color:white;border:1px solid #ffffffad;background:#071d17b8}
+.revealed .revealOptions {border-top:1px solid var(--line);padding-top:16px;margin:12px 0}
+@media(max-width:740px) {
+  .inner:has(.blind) .sectionTitle {margin-bottom:0;gap:0 14px}
+  .inner:has(.blind) .sectionTitle .under {font-size:14px}
+  .blind .progress {gap:5px;margin-bottom:12px}
+  .blind .progress span {gap:5px;padding-block:7px}
+  .blind .progress b {width:21px;height:21px;font-size:13px}
+  .blind .bStage {min-height:196px;margin-bottom:12px}
+  .blind .bStage small {top:4%;font-size:9px}
+  .blindVials {margin-top:23px;width:94%}
+  .blindVials .spray {height:106px;min-width:30px}
+  .blindVials button > span:last-child {font-size:14px;min-width:52px}
+  .blindVials .active:enabled:before {inset:-5px 10% -4px}
+  .blind .trialHeading {margin-bottom:8px}
+  .trialCount,.trialNext span {font-size:14px}
+  .inner .blindRate h3 {margin-block:9px 4px}
+  .blindRate .choices {margin-bottom:6px}
+  .blind .trialNext {margin-top:12px}
+  .blind .matrix td,.blind .matrix th {padding-block:8px}
+  .blind .matrix table {margin-bottom:10px}
+  .lineup strong {font-size:13px}
+  .lineup .revealArt {padding-block:31px 14px}
+  .revealArt > b {width:21px;height:21px;font-size:13px;top:6px;left:6px}
+  .revealed .trialHeading h2 {font-size:21px}
+  .revealed .revealOptions button {flex:auto;margin:0}
+}
+@media(min-width:741px) and (max-width:1000px) {
+  .blind .blindRate .choices:not(.trialNext) {gap:6px}
+  .blind .blindRate .choices button:not(.primary) {padding-inline:5px}
 }

@@ -222,9 +222,27 @@ function home() {
    .join("")}</div></section>
  <section class="band"><div><small>AURA / 3 × 2 ML</small><h2>${sampleTitle()}</h2><p>${t("جرّب ثلاثة عطور قبل اختيار زجاجتك.", "Try three fragrances before choosing your bottle.")}</p>${link("discovery", t("اختر العينات", "Choose samples"), "primary")} ${btn("duoNew", compareTitle(), "plain")}</div><div class="homeKit">${tray([1, 0, 3])}</div></section>`;
 }
-function card(i: number, extra = "") {
+function card(i: number, match?: { alternative: boolean; matches: boolean[] }) {
   const s = scents[i];
-  return `<article>${link(product(i), `<div class="photo" style="--tone:${s.color}">${bottle(i)}</div><h2>${name(i)}</h2>`)}<p>${tr(families[scents[i].family])} · ${tr(q[3][1 + s.tags[3][0]])}<strong class="cardCost">${money(s.sizes[0].price)}</strong></p>${extra}<div class="cardButtons">${choice("fav:" + i, fav.includes(i) ? t("♥ محفوظ", "♥ Saved") : t("♡ حفظ", "♡ Save"), fav.includes(i))} ${link(product(i), t("عرض العطر", "View scent"), "under")}</div></article>`;
+  const character = tr(families[s.family]) + " · " + tr(q[3][1 + s.tags[3][0]]);
+  const price = '<strong class="cardCost">' + money(s.sizes[0].price) + "</strong>";
+  const saved = fav.includes(i);
+  const view = t("عرض العطر", "View scent");
+  const actions = `<div class="cardButtons">
+    <button data-do="fav:${i}" aria-pressed="${saved}" aria-label="${t("حفظ", "Save")} · ${shortName(i)}">
+      <span aria-hidden="true">${saved ? t("♥ محفوظ", "♥ Saved") : t("♡ حفظ", "♡ Save")}</span>
+    </button>
+    ${link(product(i), view + `<span class="sr"> · ${shortName(i)}</span>`, "under")}
+  </div>`;
+  const art = `<div class="photo" style="--tone:${s.color}">${plant(s.layers[1])}${bottle(i)}</div>`;
+  if (!match)
+    return `<article class="catalogCard">${link(product(i), art + `<h2>${name(i)}</h2>`)}<p>${character}${price}</p>${actions}</article>`;
+  const rankLabel = match.alternative ? t("البديل", "Alternative") : t("ترشيحنا", "Our pick");
+  const hero = `<div class="matchHero" style="--tone:${s.color}">${art}<div class="matchTitle"><strong>${rankLabel}</strong><h2>${name(i)}</h2><span>${character}</span>${price}</div></div>`;
+  return `<article class="matchCard">${link(product(i), hero)}
+    <div class="matchDetails"><p>${explain(match.matches)}</p>
+    <div class="matchNotes">${s.layers.map((n)=>`<span>${tr(notes[n])}</span>`).join("")}</div>
+    ${actions}</div></article>`;
 }
 const pendingBooks = new Map<string, Book>();
 const sessions = new Map<string, Trial>();
@@ -375,13 +393,28 @@ function blind() {
     ["المقارنة", "Compare"],
     ["الكشف", "Reveal"],
   ];
-  const scene = `<div class="bStage"><small>AURA　/　ÉTUDE</small><div class="blindVials" dir="ltr">${abc.map((code, j) => btn("code:" + j, `<span class="spray"><i></i><b>${code}</b><em>AURA</em></span><span>${filled(x.entries[j][time]) ? "✓ " : ""}${code}</span>`, j === cursor ? "active" : "", stage === 1)).join("")}</div></div>`;
-  const rating = `<div class="blindRate"><h2>${t("العينة", "Sample")} <bdi>${abc[cursor]}</bdi></h2><div class="tabs">${times.map((v, j) => choice("phase:" + j, tr(v), j === time)).join("")}</div>
+  const completed = x.entries.filter(row => filled(row[time])).length;
+  const status = (values: number[]) =>
+    filled(values) ? t("مكتملة", "Complete")
+    : values[0] < 0 && values[1] < 0 ? t("لم تُقيّم", "Not rated")
+    : values[0] < 0 ? t("اختر الانطباع", "Choose an impression")
+    : t("اختر تفضيلك", "Choose a preference");
+  // Before reveal, use only the assigned letter and the selected time's entries.
+  const scene = `<div class="bStage"><small>AURA　/　ÉTUDE</small><div class="blindVials" dir="ltr">${abc.map((code, j) => {
+    const values = x.entries[j][time];
+    const mark = filled(values) ? "✓" : values.some(v => v >= 0) ? "◐" : "";
+    const label = t("العينة", "Sample") + " " + code + " · " + status(values);
+    return `<button type="button" data-do="code:${j}" aria-label="${label}" ${stage === 1 ? "disabled" : 'aria-pressed="' + (j === cursor) + '"'} class="${j === cursor ? "active" : ""}">
+      <span class="spray" aria-hidden="true"><i></i><b>${code}</b><em>AURA</em></span>
+      <span aria-hidden="true">${code} ${mark}</span></button>`;
+  }).join("")}</div></div>`;
+  const count = `<span class="trialCount">${tr(times[time])} · <bdi>${num(completed)}${t(" من ", " / ")}${num(3)}</bdi></span>`;
+  const rating = `<div class="blindRate"><div class="trialHeading"><h2 tabindex="-1">${t("العينة", "Sample")} <bdi>${abc[cursor]}</bdi></h2>${count}</div><div class="tabs">${times.map((v, j) => choice("phase:" + j, tr(v), j === time)).join("")}</div>
  ${[moods, ratings].map((list, j) => `<h3>${j ? t("تفضيلك", "Preference") : t("أول ما لاحظته", "What stands out?")}</h3><div class="choices">${list.map((v, i) => choice((j ? "score:" : "feel:") + i, tr(v), pair[j] === i)).join("")}</div>`).join("")}
- <div class="choices">${canCompare(x) ? btn("advance", t("قارن بلا أسماء", "Compare anonymously"), "primary") : btn("nextVial", t("العينة التالية", "Next sample"), "primary", !filled(pair))}
- <span>${num(x.entries.filter((row) => filled(row[time])).length)} / ${num(3)}</span></div>
+ <div class="choices trialNext">${canCompare(x) ? btn("advance", t("قارن بلا أسماء", "Compare anonymously"), "primary") : btn("nextVial", t("العينة التالية", "Next sample"), "primary", !filled(pair))}
+ <span>${canCompare(x) ? t("اكتملت العينات", "All samples rated") : pair.every(v => v < 0) ? t("اختر انطباعك وتفضيلك", "Pick both ratings") : status(pair)}</span></div>
  <p>${t("قيّم الثلاث في وقت واحد للمقارنة. يمكنك العودة لتسجيل وقت آخر قبل الكشف.", "Rate all three for the same time point. You can log other times before revealing.")}</p></div>`;
-  const matrix = `<div class="matrix"><h2>${t("انطباعاتك", "Your impressions")}</h2>
+  const matrix = `<div class="matrix"><div class="trialHeading"><h2>${t("انطباعاتك", "Your impressions")}</h2>${count}</div>
  <table dir="ltr"><thead><tr><th></th>${abc.map((c) => "<th>" + c + "</th>").join("")}</tr></thead><tbody>${times
    .map(
      (v, j) =>
@@ -405,23 +438,26 @@ function blind() {
     `<div><p>${t("بعد الكشف ستظهر الأسماء وتُقفل التقييمات.", "Reveal shows the names and locks your ratings.")}</p><div class="choices">${btn("advance", t("اكشف العطور", "Reveal scents"), "primary")}${btn("revise", t("تعديل التقييم", "Edit ratings"), "plain")}</div></div>`;
   const reveal = () => {
     const s = pick < 0 ? null : scents[x.ids[pick]];
-    return `<div class="revealed"><div class="revealOptions">${btn("crossOpen", t("قارن بالمفكرة", "Compare with journal"), "primary")}${tasteEntry()}</div><h2>${t("أيّها تفضّل؟", "Which is your favourite?")}</h2><div class="lineup" dir="ltr">${x.ids
+    return `<div class="revealed"><div class="trialHeading"><h2>${t("أيّها تفضّل؟", "Which is your favourite?")}</h2><span class="trialCount">${tr(times[time])}</span></div><div class="lineup" dir="ltr">${x.ids
       .map((id, j) => {
         const [m, r] = x.entries[j][time];
         return choice(
           "winner:" + j,
-          `<span class="revealArt" style="--tone:${scents[id].color}">${bottle(id)}</span><bdi class="name">${abc[j]} · ${scents[id].id}</bdi><span dir="auto">${tr(moods[m])} · ${tr(ratings[r])}</span>`,
+          `<span class="revealArt" style="--tone:${scents[id].color}"><b>${abc[j]}</b>${bottle(id)}</span><bdi class="name">${scents[id].id}</bdi><span dir="auto">${tr(moods[m])}</span><strong dir="auto">${tr(ratings[r])}</strong>`,
           pick === j,
         );
       })
       .join("")}</div>
  ${s ? `<div class="choices">${s.sizes.map((sku, j) => btn("blindSize:" + j, ml(sku.ml) + " · " + (sku.available ? money(sku.price) : t("نفد", "Sold out")), blindSize === j ? "selected" : "", !sku.available)).join("")}${btn("toBottle", t("اختر زجاجة ", "Choose ") + s.id, "primary")}</div>` : ""}
+ <div class="revealOptions">${btn("crossOpen", t("قارن بالمفكرة", "Compare with journal"), "primary")}${tasteEntry()}</div>
  ${link("wardrobe", t("أضف من النتائج إلى خزانتي", "Add revealed scents to wardrobe"), "under")} <details><summary>${t("راجع انطباعاتك", "Review impressions")}</summary>${matrix}</details></div>`;
   };
   const others = Array.from(sessions.values());
   return (
     title +
-    `<section class="blind"><div class="progress">${stages.map((v, j) => '<span class="' + (j === stage ? "here" : "") + '">0' + (j + 1) + "　" + tr(v) + "</span>").join("")}</div>
+    `<section class="blind"><div class="progress">${stages.map((v, j) =>
+    `<span class="${j === stage ? "here" : j < stage ? "passed" : ""}" ${j === stage ? 'aria-current="step"' : ""}><b>${j < stage ? "✓" : num(j+1)}</b>${tr(v)}</span>`
+  ).join("")}</div>
  ${stage === 2 ? (reflecting === x ? pairedView(x) : reveal()) : `<div class="trialGrid">${scene}${stage === 0 ? rating : "<div>" + review + "</div>"}</div>`}
  <div class="blindFoot"><div>${btn("storeTrial", t("حفظ للاستئناف", "Save to resume"), "primary")}
  <span role="status">${trialSaved ? t("تم الحفظ", "Saved") : changed.has(k) ? t("مسودة مؤقتة", "Temporary draft") : t("محفوظ على الجهاز", "Saved locally")}</span>
@@ -683,6 +719,20 @@ function gallery(first: number) {
  <div class="tabs">${families.map((f, j) => choice("sceneFamily:" + j, tr(f), j === showcase)).join("")}</div></div>`;
 }
 
+// Keep announcements outside the subtree replaced by render().
+const live = document.createElement("div");
+live.className = "sr";
+live.setAttribute("role", "status");
+live.setAttribute("aria-atomic", "true");
+app.after(live);
+function announce(message: string) {
+  live.textContent = message;
+}
+function returnFocus(target: HTMLElement | null) {
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "nearest" });
+}
 function collection() {
   const lists = [
     families,
@@ -717,7 +767,24 @@ function collection() {
       (a, b) =>
         (a.sizes[0].price - b.sizes[0].price) * (filters[4] === 1 ? 1 : -1),
     );
-  return `${gallery(rows[0]?.index ?? 0)}<div id="catalog"><form id="lookup"><input type="search" dir="auto" id="query" autocomplete="off" value="${esc(query)}" aria-label="${t("بحث", "Search")}" placeholder="${t("اسم العطر أو العائلة أو المكوّن", "Scent, family or note")}"><button type="submit">${t("بحث", "Search")}</button></form><div class="resultTools">${btn("costStart:0", decisionTitle(), "primary")}${btn("expand", t("تصفية وترتيب", "Filter & sort") + (expanded ? " −" : " +"))}${focusNote >= 0 ? tr(notes[focusNote]) : ""}${filters[0] >= 0 ? tr(families[filters[0]]) : ""}${btn("clear", t("مسح الفلاتر", "Clear filters"), "plain")}</div><div class="choices" ${expanded ? "" : 'style="display:none"'}>${lists.map((list, i) => `<label>${tr(titles[i])}<select data-index="${i}">${i === 4 ? "" : '<option value="-1">' + t("الكل", "All") + "</option>"}${list.map((v, j) => `<option value="${j}" ${filters[i] === j ? "selected" : ""}>${tr(v)}</option>`).join("")}</select></label>`).join("")}${choice("liked", t("المفضلة", "Saved"), liked)}</div></div><p>${expanded ? avoid() : ""}</p><div class="grid">${rows.map((s) => card(s.index)).join("") || t("لا توجد نتائج. غيّر البحث أو امسح الفلاتر.", "No results. Change your search or clear filters.")}</div>`;
+  const summary = [
+    t("العطور", "Scents") + " · " + num(rows.length),
+    liked ? t("المفضلة", "Saved") : "",
+    ...filters.slice(0, 4).map((id, i) => id < 0 ? "" : tr(titles[i]) + " · " + tr(lists[i][id])),
+    focusNote < 0 ? "" : tr(notes[focusNote]),
+  ].filter(Boolean);
+  const emptySaved = liked && !fav.length;
+  const empty = `<div class="catalogEmpty"><strong>${emptySaved
+    ? t("المفضلة فارغة", "No saved scents yet")
+    : t("لا عطور تطابق اختياراتك", "No matching scents")}</strong>
+    <p>${emptySaved
+      ? t("اختر «حفظ» على بطاقة عطر لتجده هنا.", "Select Save on a scent to find it here.")
+      : t("جرّب اسمًا آخر أو خفّف الفلاتر.", "Try another name or fewer filters.")}</p>
+    ${btn("showAll", t("عرض كل العطور", "Show all scents"), "primary")}</div>`;
+  return `${gallery(rows[0]?.index ?? 0)}<div id="catalog"><form id="lookup"><input type="search" dir="auto" id="query" autocomplete="off" value="${esc(query)}" aria-label="${t("بحث", "Search")}" placeholder="${t("اسم العطر أو العائلة أو المكوّن", "Scent, family or note")}"><button type="submit">${t("بحث", "Search")}</button></form><div class="resultTools">${btn("costStart:0", decisionTitle(), "primary")}${btn("expand", t("تصفية وترتيب", "Filter & sort") + (expanded ? " −" : " +"))}${btn("clear", t("مسح الفلاتر", "Clear filters"), "plain")}</div><div id="catalogFilters" class="choices" ${expanded ? "" : 'style="display:none"'}>${lists.map((list, i) => `<label>${tr(titles[i])}<select data-index="${i}">${i === 4 ? "" : '<option value="-1">' + t("الكل", "All") + "</option>"}${list.map((v, j) => `<option value="${j}" ${filters[i] === j ? "selected" : ""}>${tr(v)}</option>`).join("")}</select></label>`).join("")}${choice("liked", t("المفضلة", "Saved"), liked)}</div></div>
+    <div class="catalogSummary">${summary.map(label => `<span>${label}</span>`).join(" ")}</div>
+    ${expanded || filters[3] >= 0 ? `<p>${avoid()}</p>` : ""}
+    <div class="grid">${rows.map((s) => card(s.index)).join("") || empty}</div>`;
 }
 function explain(matches: boolean[]) {
   const yes = matches.flatMap((m, k) =>
@@ -744,7 +811,7 @@ function finder() {
     reset = btn("reset", t("بدء من جديد", "Start over"), "plain");
   if (step === 5) {
     const rows = rank(answers).slice(0, 2);
-    return `<h1>${rows.length ? t("الأقرب لذوقك", "Your closest matches") : t("لا نتائج بعد الاستبعاد", "No scents left")}</h1><div class="resultTools">${btn("prev", t("تعديل الإجابات", "Edit answers"))}${rows.length === 2 ? btn("duoRank", compareTitle()) : ""}${rows.length ? reset + btn("fromFinder", t("ابدأ مجموعة عينات", "Start a discovery set"), "primary") : ""}</div><p>${avoid()}</p><div class="grid compare">${rows.map(({ s, matches }, j) => card(s.index, `<strong>${j ? t("البديل", "Alternative") : t("ترشيحنا", "Our pick")}</strong><p>${explain(matches)}</p><p>${s.layers.map((v) => tr(notes[v])).join(" / ")}</p>`)).join("")}</div>`;
+    return `<h1>${rows.length ? t("الأقرب لذوقك", "Your closest matches") : t("لا نتائج بعد الاستبعاد", "No scents left")}</h1>${rows.length ? "" : `<p class="noMatches">${t("كل عطر يحتوي على مكوّن واحد على الأقل من اختيارات الاستبعاد. ألغِ بعض الاستبعادات ثم اعرض الترشيحات مجددًا.", "Every scent contains at least one excluded note. Remove some exclusions and try again.")}</p>`}<div class="resultTools matchTools">${btn("prev", rows.length ? t("تعديل الإجابات", "Edit answers") : t("مراجعة الاستبعادات", "Review exclusions"), rows.length ? "" : "primary")}${rows.length === 2 ? btn("duoRank", compareTitle()) : ""}${rows.length ? reset + btn("fromFinder", t("ابدأ مجموعة عينات", "Start a discovery set"), "primary") : reset}</div><p>${avoid()}</p><div class="grid compare">${rows.map(({ s, matches }, j) => card(s.index, { alternative: j > 0, matches })).join("")}</div>`;
   }
   return `<div class="quiz"><small>AURA　/　0${step + 1} — 05</small><h1>${tr(q[step][0])}</h1><p>${step === 4 ? avoid() : ""}</p><div class="choices">${q[
     step
@@ -1156,7 +1223,10 @@ function discovery() {
  <div class="hint">${swap >= 0 ? t("اختر البديل من القائمة", "Choose a replacement below") : ids.length ? t("اضغط قارورة لاستبدالها", "Select a vial to replace it") : t("اختر عينتك الأولى", "Pick your first sample")}</div></div>
  <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1><p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
  ${allowed ? `<p>${t("حسب استبعاداتك", "Filtered by your exclusions")} · ${avoid()}</p>${allowed.length < 3 ? t("لا تكفي العطور المتاحة. ", "Too few scents available. ") + link("finder", t("تعديل الاختيارات", "Edit choices"), "under") : ""}` : ""}
- <div class="sampleHead">${swap >= 0 ? btn("cancel", t("إلغاء الاستبدال", "Cancel exchange"), "plain") : t("المتبقي", "Remaining") + "　" + num(3 - ids.length)}</div>
+ <div class="sampleHead">${swap >= 0
+    ? `<span>${t("اختر بديلًا لعطر ", "Replace ")}${shortName(ids[swap])}</span>` + btn("cancel", t("إلغاء الاستبدال", "Cancel exchange"), "plain")
+    : ids.length === 3 ? t("اكتملت العلبة · اختر قارورة لاستبدالها", "Set complete · Select a vial to exchange")
+    : t("المتبقي", "Remaining") + "　" + num(3 - ids.length)}</div>
  <div class="sampleList">${(allowed ?? eligibleSamples([]))
    .map((i) => {
      const has = ids.includes(i);
@@ -2801,6 +2871,7 @@ function costAction(op: string, n: number, action: string) {
 }
 
 function render(focus = "") {
+  live.textContent = "";
   const p = path(),
     i = current();
   const doc = document.documentElement;
@@ -2845,6 +2916,9 @@ function render(focus = "") {
   app.innerHTML = `<header>${link("", mark("inverse") + "AURA", "logo")}<nav>${link("collection", t("العطور", "Collection"))}${link("finder", t("اكتشف عطرك", "Finder"))}${link("discovery", sampleTitle())}${link("gift", giftTitle())}</nav><div>${closetLink()}${btn("lang", t("EN", "عربي"), "plain")}${link("bag", `<svg width="20" height="23" viewBox="0 0 20 23" fill="none" stroke="currentColor"><path d="M2 7H18L19 22H1ZM6 9V5a4 4 0 0 1 8 0V9"/></svg> ${t("السلة", "Bag")} (${num(bag.reduce((v, l) => v + l.qty, 0))})`)} </div></header>
  <div id="alarm">${alarmBanner()}</div><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
   document.title = (app.querySelector("h1")?.textContent || "") + " | AURA";
+  const expand = app.querySelector('[data-do="expand"]');
+  expand?.setAttribute("aria-controls", "catalogFilters");
+  expand?.setAttribute("aria-expanded", String(expanded));
   if (focus)
     app.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
 }
@@ -2868,6 +2942,11 @@ function go(p: string) {
 window.onpopstate = () => {
   edit = -1;
   route();
+  const index = history.state?.scentLink;
+  if (Number.isInteger(index)) {
+    history.replaceState({ ...history.state, scentLink: null }, "");
+    returnFocus(app.querySelectorAll<HTMLAnchorElement>(cardLinks)[index]);
+  }
 };
 function toggle(list: number[], n: number) {
   if (list.includes(n)) list.splice(list.indexOf(n), 1);
@@ -2881,6 +2960,7 @@ app.onsubmit = (e) => {
   }
   query = app.querySelector<HTMLInputElement>("#query")!.value.trim();
   render("#query");
+  announce(app.querySelector(".catalogSummary")!.textContent!);
   app.querySelector("#catalog")!.scrollIntoView();
 };
 app.addEventListener(
@@ -2939,6 +3019,7 @@ app.onchange = (e) => {
   if (el.tagName === "SELECT") {
     filters[Number(el.dataset.index)] = Number(el.value);
     render('[data-index="' + el.dataset.index + '"]');
+    announce(app.querySelector(".catalogSummary")!.textContent!);
   }
 };
 app.addEventListener("compositionend", (e) =>
@@ -2996,6 +3077,7 @@ app.oninput = (e) => {
   app.querySelector("#cost")!.innerHTML = breakdown(draft);
   app.querySelector("#price")!.innerHTML = money(unit(draft));
 };
+const cardLinks = ".catalogCard a, .matchCard a";
 app.onclick = (e) => {
   const el = (e.target as Element).closest<HTMLElement>("a,button");
   if (!el || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -3004,6 +3086,10 @@ app.onclick = (e) => {
     e.preventDefault();
     const dest = el.getAttribute("href")!.slice(1);
     edit = -1;
+    if (el.matches(cardLinks)) {
+      const scentLink = [...app.querySelectorAll(cardLinks)].indexOf(el);
+      history.replaceState({ ...history.state, scentLink }, "");
+    }
     if (dest.startsWith("fragrance/")) {
       draft = fresh(scents.findIndex((_, i) => product(i) === dest));
       layer = 0;
@@ -3176,6 +3262,12 @@ app.onclick = (e) => {
       }
       changed.add(bookKey(x.ids));
       trialSaved = confirmErase = false;
+      if (op === "nextVial") {
+        save();
+        render();
+        returnFocus(app.querySelector(".blindRate h2"));
+        return;
+      }
       if (["advance", "revise"].includes(op)) {
         route();
         return;
@@ -3368,18 +3460,60 @@ app.onclick = (e) => {
     case "layer":
       layer = n;
       break;
-    case "fav":
+    case "fav": {
+      const buttons = '[data-do^="fav:"]';
+      const pos = [...app.querySelectorAll(buttons)].indexOf(el);
+      const previousTop = el.getBoundingClientRect().top;
+      const movingNote = app.querySelector(".grid > .actionNote") !== null;
       toggle(fav, n);
-      break;
+      save();
+      render();
+      const remaining = app.querySelectorAll<HTMLElement>(buttons);
+      const target = remaining[Math.min(pos, remaining.length - 1)] ??
+        app.querySelector<HTMLElement>('[data-do="showAll"]');
+      const result = shortName(n) + " · " + (fav.includes(n)
+        ? t("أُضيف إلى المفضلة", "Added to saved scents")
+        : t("أُزيل من المفضلة", "Removed from saved scents"));
+      const message = result + (storage ? "" : t(" · التغيير مؤقت لتعذّر الحفظ", " · Storage unavailable, change is temporary"));
+      announce(message);
+      if (target) {
+        const feedback = document.createElement("div");
+        feedback.className = "actionNote";
+        const symbol = document.createElement("span");
+        symbol.setAttribute("aria-hidden", "true");
+        symbol.textContent = !storage ? "!" : fav.includes(n) ? "✓" : "−";
+        feedback.append(symbol, message);
+        const card = target.closest("article");
+        if (card) card.after(feedback);
+        else target.before(feedback);
+        // Removing a confirmation above this row shortens the page. Keep the
+        // same button under the pointer, unless the saved-only filter removed it.
+        if (movingNote && target.dataset.do === action && previousTop >= 0 && previousTop < innerHeight) {
+          const shift = target.getBoundingClientRect().top - previousTop;
+          if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+        }
+        returnFocus(target);
+        if (feedback.getBoundingClientRect().bottom > window.innerHeight &&
+            feedback.getBoundingClientRect().bottom - target.getBoundingClientRect().top < window.innerHeight - 24)
+          feedback.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
     case "liked":
       liked = !liked;
-      break;
+      render('[data-do="liked"]');
+      announce(app.querySelector(".catalogEmpty strong")?.textContent ?? app.querySelector(".catalogSummary")!.textContent!);
+      return;
+    case "showAll":
     case "clear":
       query = "";
       focusNote = -1;
       filters = [-1, -1, -1, -1, 0];
       liked = false;
-      break;
+      render("#query");
+      app.querySelector("#catalog")!.scrollIntoView();
+      announce(t("تظهر كل العطور", "Showing all scents"));
+      return;
     case "answer":
       if (allowed) {
         kit = emptySet();
@@ -3445,9 +3579,14 @@ app.onclick = (e) => {
     case "swap":
       swap = swap === n ? -1 : n;
       break;
-    case "cancel":
+    case "cancel": {
+      const slot = swap;
       swap = -1;
-      break;
+      render();
+      returnFocus(app.querySelector(`[data-do="swap:${slot}"]`));
+      announce(t("أُلغي الاستبدال", "Exchange cancelled"));
+      return;
+    }
     case "close":
       app.querySelector("dialog")!.close();
       return;
@@ -3469,11 +3608,22 @@ app.onclick = (e) => {
         const origin = el.getBoundingClientRect(),
           adding = !kit.ids.includes(n);
         if (allowed && !allowed.includes(n)) return;
+        const previous = swap >= 0 && adding ? kit.ids[swap] : undefined;
         if (!adding) toggle(kit.ids, n);
         else if (swap >= 0) kit.ids[swap] = n;
         else if (kit.ids.length < 3) kit.ids.push(n);
         swap = -1;
         render('[data-do="' + action + '"]');
+        const message = previous === undefined
+          ? shortName(n) + " · " + (adding ? t("أُضيفت العينة", "Sample added") : t("أُزيلت العينة", "Sample removed"))
+          : t("حلّ عطر ", "") + shortName(n) + t(" محلّ ", " replaced ") + shortName(previous);
+        announce(message);
+        const row = app.querySelector<HTMLElement>(`[data-do="sample:${n}"]`)!;
+        const note = document.createElement("span");
+        note.className = "sampleResult";
+        note.textContent = message;
+        row.append(note);
+        row.scrollIntoView({ block: "nearest" });
         const vial =
           app.querySelectorAll<HTMLElement>(".slot .vial")[kit.ids.indexOf(n)];
         if (vial && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -3609,6 +3759,11 @@ app.onclick = (e) => {
   }
   save();
   render('[data-do="' + action + '"]');
+  if (["feel", "score", "phase", "code"].includes(op) && trial) {
+    const count = app.querySelector(".trialCount")?.textContent;
+    const state = app.querySelector(".trialNext span")?.textContent;
+    if (count && state) announce(abc[trial.cursor] + " · " + count + " · " + state);
+  }
 };
 // Explicit cloud snapshots only. Free-form fields never cross this boundary.
 const newTrialTokens = new WeakMap<Trial, string>();
