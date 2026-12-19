@@ -5,7 +5,7 @@ import type { createFinder } from "./scent-finder-ui.ts";
 import type { createRotation } from "./rotation-ui.ts";
 import { mountCloud } from "./cloud/client.ts";
 import { reflection } from "./reflection.ts";
-import { parseMl, limitMl, bundle, commitBundle } from "./volume.ts";
+import type { createVolume } from "./volume-ui.ts";
 import { giftFace, fileName } from "./gift-image.ts";
 import {
   emptyPacking,
@@ -888,145 +888,41 @@ function finder() {
 function purchase(i: Item, disabled = false) {
   return `<div class="buy"><strong id="price">${disabled ? "—" : money(unit(i))}</strong>${btn("add", edit >= 0 ? t("حفظ التعديل", "Save changes") : t("أضف للسلة", "Add to bag"), "primary", disabled)}</div>`;
 }
-const volumeTitle = () => t("كم مل تحتاج؟", "How much do you need?");
-let requestedMl = "120",
-  optionIndex = 0,
-  approval: ReturnType<typeof bundle> | undefined;
-function volumeResults() {
-  const target = parseMl(requestedMl);
-  if (!target)
-    return (
-      '<p class="volError" role="alert">' +
-      t(
-        "اكتب عددًا صحيحًا من ١ إلى ٥٬٠٠٠ مل.",
-        "Enter a whole number from 1 to 5,000 ml.",
-      ) +
-      "</p>"
-    );
-  try {
-    const data = bundle(draft, target, bag, optionIndex);
-    const { plan, plans, rows, before, after } = data;
-    const s = scents[current()];
-    const extra = rows[0].price - s.sizes[rows[0].size].price;
-    const plus = [
-      draft.text.trim() ? t("النقش", "engraving") : "",
-      draft.wrap ? t("التغليف", "wrap") : "",
-      draft.card ? t("البطاقة", "card") : "",
-    ]
-      .filter(Boolean)
-      .join(" + ");
-    const choices =
-      plans.length === 2 && !approval
-        ? `<div class="volChoices">${plans.map((q, k) => choice("volPick:" + k, (k ? t("أقل فائض", "Least surplus") : t("أقل تكلفة", "Lowest cost")) + " · " + ml(q.volume) + " · " + money(q.cost), optionIndex === k)).join("")}</div>`
-        : "";
-    return `${choices}<div class="volBoard" style="--tone:${s.color}"><div class="volFigures" aria-hidden="true" dir="${en ? "ltr" : "rtl"}">${plant(s.layers[1])}${rows.map((r) => `<div class="volGlass size${r.size}">${bottle(current(), r.size)}<bdi>${num(r.qty)} × ${ml(r.ml)}</bdi></div>`).join("")}</div>
- <div class="volSummary"><small>${optionIndex ? t("أقل فائض", "Least surplus") : t("أقل تكلفة", "Lowest cost")}</small><strong>${ml(plan.volume)}</strong>
- <span>${t("الفائض", "Surplus")} · ${ml(plan.volume - target)}</span><span>${t("عدد الزجاجات", "Bottles")} · ${num(plan.count)}</span></div></div>
- ${!s.sizes[1].available ? `<p>${t("سعة ١٠٠ مل غير متاحة. حُسبت زجاجات ٥٠ مل فقط.", "100 ml unavailable. Using 50 ml bottles only.")}</p>` : ""}
- <div class="volRows">${rows.map((r) => `<div><bdi>${num(r.qty)} × ${ml(r.ml)} · ${money(r.price)} ${t("للواحدة", "each")}</bdi><strong>${money(r.price * r.qty)}</strong></div>${r.existing ? `<small>${t("بعد الدمج مع السلة", "Merged quantity")} · ${ml(r.ml)} · <bdi>${num(r.existing)} + ${num(r.qty)} = ${num(r.existing + r.qty)}</bdi></small>` : ""}`).join("")}</div>
- <p class="volExtras">${extra ? t("يشمل سعر كل زجاجة ", "Each bottle includes ") + plus + " · " + money(extra) + t(" للواحدة. يتكرر التخصيص نفسه.", " each. Same details on every bottle.") : t("بدون إضافات", "No extras")} ${!approval ? btn("volEdit", t("تعديل التخصيص", "Edit details"), "plain") : ""}</p>
- <div class="volBill"><span>${t("تكلفة المجموعة", "Set total")}</span><strong>${money(plan.cost)}</strong></div>
- <div class="volDelta">${t("السلة قبل الإضافة", "Bag before")} ${money(before)} · ${t("بعدها", "After")} ${money(after)}</div>
- <div class="volButtons">${approval ? btn("volCancel", t("إلغاء", "Cancel")) + btn("volConfirm", t("تأكيد إضافة المجموعة", "Confirm add to bag"), "primary") : btn("volReview", t("مراجعة المجموعة", "Review bottles"), "primary")}</div>`;
-  } catch {
-    return volumeFailure();
-  }
-}
-const volumeFailure = () =>
-  '<p role="alert">' +
-  t(
-    "تعذّر التحقق. لم تتغير السلة. أعد اختيار الكمية.",
-    "Could not verify. Bag unchanged. Choose the volume again.",
-  ) +
-  "</p>";
-function volumeDialog(focus = "volInput") {
-  const modal = app.querySelector<HTMLDialogElement>("dialog")!;
-  modal.className = "volModal";
-  modal.removeAttribute("dir");
-  modal.removeAttribute("lang");
-  modal.innerHTML = `<div class="volHead"><h2 id="preview-title">${shortName(current())}</h2>${btn("volLang", t("EN", "عربي"), "plain")}${btn("volClose", t("إغلاق", "Close"))}</div>
- <label for="volInput">${approval ? t("تأكيد الكمية المطلوبة", "Confirm requested volume") : volumeTitle()} · ${ml(1)} – ${ml(limitMl)}</label>
- <div class="volControls"><input id="volInput" inputmode="numeric" dir="ltr" autocomplete="off" value="${esc(requestedMl)}" ${approval ? "readonly" : ""} aria-describedby="volInfo">${!approval ? [100, 120, 150].map((n) => btn("volPreset:" + n, ml(n))).join("") : ""}</div>
- <div id="volInfo" aria-live="polite">${volumeResults()}</div>`;
-  if (!modal.open) modal.showModal();
-  modal.onclose = () => {
-    if (!modal.open && modal.classList.contains("volModal")) {
-      approval = undefined;
-      modal.innerHTML = "";
+let volumeTool: ReturnType<typeof createVolume> | undefined;
+async function openVolume(button: HTMLElement) {
+  if (button.hasAttribute("aria-busy")) return;
+  if (!volumeTool) {
+    button.setAttribute("aria-busy", "true");
+    try {
+      const mod = await import("./volume-ui.ts");
+      // Navigation and re-render both detach the trigger. Never open over a
+      // different product, another modal or a newer editing session.
+      if (!button.isConnected || app.querySelector("dialog[open]")) return;
+      volumeTool = mod.createVolume(ui, {
+        app, current, money, ml, esc,
+        get draft() { return draft; },
+        get bag() { return bag; },
+        switchLanguage() { en = !en; render(); },
+        checkout(next) { bag = next; go("bag"); },
+      });
+    } catch {
+      if (!button.isConnected) return;
+      button.textContent = t("تعذّر تحميل الحاسبة. أعد المحاولة", "Calculator unavailable. Retry");
+      announce(button.textContent);
+      return;
+    } finally {
+      button.removeAttribute("aria-busy");
     }
-  };
-  modal
-    .querySelector<HTMLElement>(
-      focus === "volInput" ? "#volInput" : '[data-do="' + focus + '"]',
-    )
-    ?.focus();
-}
-function volumeAction(action: string, op: string, n: number) {
-  const modal = app.querySelector<HTMLDialogElement>("dialog");
-  if (current() < 0 || edit >= 0 || !modal) return;
-  if (op === "volStart") {
-    approval = undefined;
-    optionIndex = 0;
-    volumeDialog();
-    return;
+    button.textContent = volumeLabel();
   }
-  if (!modal.open || !modal.classList.contains("volModal")) return;
-  try {
-    switch (op) {
-      case "volClose":
-      case "volEdit":
-        modal.close();
-        if (op === "volEdit") app.querySelector<HTMLElement>("#gift")?.focus();
-        return;
-      case "volLang":
-        en = !en;
-        render();
-        volumeDialog(action);
-        return;
-      case "volPreset":
-        if (approval) return;
-        requestedMl = String(n);
-        optionIndex = 0;
-        break;
-      case "volPick":
-        if (approval) return;
-        optionIndex = n;
-        break;
-      case "volReview":
-        approval = bundle(draft, parseMl(requestedMl)!, bag, optionIndex);
-        volumeDialog("volCancel");
-        return;
-      case "volCancel":
-        approval = undefined;
-        volumeDialog("volReview");
-        return;
-      case "volConfirm": {
-        const approved = approval;
-        if (!approved) return;
-        approval = undefined;
-        bag = commitBundle(
-          draft,
-          parseMl(requestedMl)!,
-          bag,
-          optionIndex,
-          approved,
-        );
-        go("bag");
-        return;
-      }
-    }
-    volumeDialog(action);
-  } catch {
-    approval = undefined;
-    volumeDialog();
-    app.querySelector("#volInfo")!.innerHTML = volumeFailure();
-  }
+  volumeTool.action("volStart", "volStart", NaN);
 }
+const volumeLabel = () => t("احسب الزجاجات حسب الكمية", "Choose bottles by volume") + " ↗";
 function fragrance(i: number) {
   const s = scents[i];
   return `<div class="product"><div class="studio" style="--tone:${s.color}"><div class="flacon ${draft.size ? "big" : ""}">${bottle(i, draft.size, esc(draft.text), true)}</div></div><div><small>AURA / ${tr(families[scents[i].family])}</small><h1>${name(i)}</h1><p>${tr(s.story)}</p>
  ${s.sample ? "" : `<p>${t("العينة نافدة حاليًا. الزجاجة متاحة.", "Sample sold out. Full bottle available.")}</p>`}<div class="atlasAccess">${alternativesLink(i)}${btn("geoStart:" + i, atlasTitle())}${btn("duoItem:" + i, compareTitle(), "under plain")}</div>${layers(i)}<h3>${t("السعة", "Size")}</h3><div class="choices">${s.sizes.map((v, j) => btn("size:" + j, ml(v.ml) + " · " + (v.available ? money(v.price) : t("نفد", "Sold out")), draft.size === j ? "selected" : "", !v.available)).join("")}</div>
- ${edit < 0 ? btn("volStart", t("احسب الزجاجات حسب الكمية", "Choose bottles by volume") + " ↗", "volStart") : ""}
+ ${edit < 0 ? btn("volStart", volumeLabel(), "volStart") : ""}
  <label for="gift">${t("نقش الإهداء (اختياري)", "Engraving (optional)")} +${money(3000)}</label>
  <input dir="auto" id="gift" autocomplete="off" value="${esc(draft.text)}" placeholder="${t("اكتب إهداءك هنا", "Your message")}"><output id="length">${num(letters(draft.text).length)} / ${num(14)}</output>
  ${personalize(draft)}</div></div>`;
@@ -3008,8 +2904,7 @@ function route() {
   navigation++;
   rotation?.leave();
   if(path() === "scent-finder") finderPage?.enter();
-  requestedMl = "120";
-  approval = undefined;
+  volumeTool = undefined;
   if (path() !== "organize") clearTransfer();
   if (path() !== "taste") {
     tasteConfirm = false;
@@ -3118,10 +3013,8 @@ app.addEventListener("compositionend", (e) =>
 );
 app.oninput = (e) => {
   const el = e.target as HTMLInputElement;
-  if (el.id === "volInput" && !approval) {
-    requestedMl = el.value;
-    optionIndex = 0;
-    app.querySelector("#volInfo")!.innerHTML = volumeResults();
+  if (el.id === "volInput") {
+    volumeTool?.input(el.value);
     return;
   }
   if (
@@ -3215,7 +3108,10 @@ app.onclick = (e) => {
     return;
   }
   if (/^vol[A-Z]/.test(op)) {
-    volumeAction(action, op, n);
+    if (edit < 0 && current() >= 0) {
+      if (op === "volStart") void openVolume(el);
+      else volumeTool?.action(action, op, n);
+    }
     return;
   }
   if (op.startsWith("cross")) {
