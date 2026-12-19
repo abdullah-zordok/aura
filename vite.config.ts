@@ -18,6 +18,8 @@ function firstView() {
     opening(t).replaceAll(/g\d+-/g, "o-") +
     "</main>"
   )
+    // Keep a one-em gap in the step labels without requesting a CJK font.
+    .replaceAll("\u3000", "\u2003")
     .replaceAll("<!----><", "<")
     .replaceAll(' class=""', "")
     // Keep quoted values before "/>" so the slash never joins an SVG value.
@@ -26,7 +28,7 @@ function firstView() {
 
 // Take the opening rules from Vite's compiled CSS so asset hashes, responsive
 // overrides and reduced-motion settings stay in sync with the full stylesheet.
-function openingStyles(css: string) {
+function openingStyles(css: string, view: string) {
   const sheet = parse(css);
   const shell = /^(?:\*|:root|:focus-visible|body|main|header|nav|h[12]|p|a|button|small|\.(?:logo|crest|closetLink|hero|actions|visual|flacon|bottle|copy|stages|primary|plain|under))(?=\W|$)/;
   sheet.walkRules((rule) => {
@@ -45,6 +47,28 @@ function openingStyles(css: string) {
       if (!/-(?:latin|arabic-arabic)-(?:500|wght)-normal-/.test(rule.toString())) rule.remove();
     } else if (!rule.nodes?.length || (rule.name === "keyframes" && rule.params !== "come")) rule.remove();
   });
+  // Both locales are present in the template. Only trim the inline copy:
+  // the complete sheet keeps every range for navigation and user input.
+  const points = [...new Set(view + "\u00a0")].map(c => c.codePointAt(0)!);
+  sheet.walkDecls("unicode-range", decl => {
+    const ranges = decl.value.split(",").filter(range => {
+      const match = /^U\+([\dA-F]+)(?:-([\dA-F]+))?$/i.exec(range.trim());
+      if (!match) return true;
+      const start = parseInt(match[1], 16);
+      const end = match[2] ? parseInt(match[2], 16) : start;
+      return points.some(point => start <= point && point <= end);
+    });
+    if (ranges.length) decl.value = ranges.join(",");
+  });
+
+  // Give the first paint explicit fallbacks while the brand fonts load.
+  sheet.walkDecls("font", decl => {
+    if (decl.parent?.type !== "rule") return;
+    if (decl.parent.selector === ":root")
+      decl.value = decl.value.replace(",sans-serif", ",Arial,sans-serif");
+    if (decl.parent.selector === ".primary span")
+      decl.value = decl.value.replace("Arial", "Segoe UI Symbol,Arial");
+  });
   return sheet.toString();
 }
 
@@ -61,9 +85,10 @@ export default defineConfig({
 
         // Start fetching the full sheet in the head, but let the first scene
         // mount before that sheet blocks scripts. Keep the normal body link.
+        const view = firstView();
         const head = `<link rel="preload" as="style" href="/${style[1]}" crossorigin>
-          <style>${openingStyles(asset.source)}</style>`;
-        const openingHtml = `<template id="opening">${firstView()}</template>
+          <style>${openingStyles(asset.source, view)}</style>`;
+        const openingHtml = `<template id="opening">${view}</template>
         <script>if(location.pathname==="/"){
           const d=document,r=d.getElementById("app"),h=d.documentElement;
           let en=false;
