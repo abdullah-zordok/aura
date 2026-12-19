@@ -4,14 +4,20 @@ import { navigationBar, opening } from "./opening.ts";
 
 // Generate both locales with the same templates as client-side navigation.
 // Only the home route mounts this markup. No user data enters the generated HTML.
-function firstView(en: boolean) {
-  const t = (ar: string, eng: string) => (en ? eng : ar);
+function firstView() {
+  // Only text differs. Resolve each pair before mounting so no translation
+  // wrappers remain in the layout or the accessibility tree.
+  const t = (ar: string, en: string) =>
+    `<span data-en="${en.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${ar}</span>`;
   return (
-    navigationBar(t, en ? "0" : "٠") +
+    navigationBar(t, t("٠", "0")) +
     '<main tabindex="-1">' +
-    opening(t).replaceAll(/g\d+-/g, "opening-") +
+    opening(t).replaceAll(/g\d+-/g, "o-") +
     "</main>"
-  );
+  )
+    .replaceAll(' class=""', "")
+    // Keep quoted values before "/>" so the slash never joins an SVG value.
+    .replace(/="([\w#.%:-]+)"(?=[ >])/g, "=$1");
 }
 
 // Take the opening rules from Vite's compiled CSS so asset hashes, responsive
@@ -21,7 +27,14 @@ function openingStyles(css: string) {
   const shell = /^(?:\*|:root|:focus-visible|body|main|header|nav|h[12]|p|a|button|small|\.(?:logo|crest|closetLink|hero|actions|visual|flacon|bottle|copy|stages|primary|plain|under))(?=\W|$)/;
   sheet.walkRules((rule) => {
     if (rule.parent?.type === "atrule" && rule.parent.name === "keyframes") return;
-    if (!rule.selectors.some(s => shell.test(s) || s.includes(" header") || s.includes(" .visual"))) rule.remove();
+    // Keep only selectors present before hydration. Other scenes and the
+    // cloud toolbar use the unchanged main sheet when the app takes over.
+    const keep = rule.selectors.filter(s =>
+      (shell.test(s) || s.includes(" header") || s.includes(" .visual")) &&
+      !/\.(plant|layers|choices)\b|#labs-cloud|:disabled/.test(s),
+    );
+    if (keep.length) rule.selector = keep.join(",");
+    else rule.remove();
   });
   sheet.walkAtRules((rule) => {
     if (rule.name === "font-face") {
@@ -46,21 +59,22 @@ export default defineConfig({
         // mount before that sheet blocks scripts. Keep the normal body link.
         const head = `<link rel="preload" as="style" href="/${style[1]}" crossorigin>
           <style>${openingStyles(asset.source)}</style>`;
-        const openingHtml = `<template id="opening-ar">${firstView(false)}</template>
-          <template id="opening-en">${firstView(true)}</template>
-          <script>if(location.pathname==="/"){
-          const root=document.getElementById("app");
-          let english=false;
-          try{english=JSON.parse(localStorage.getItem("aura-v1"))?.en===true}catch{}
-          document.documentElement.dir=english?"ltr":"rtl";
-          root.dataset.opening=document.documentElement.lang=english?"en":"ar";
-          root.replaceChildren(document.getElementById("opening-"+root.dataset.opening).content);
-          root.onclick=e=>{
-            const button=e.target.closest("button[data-do]");
-            if(button)root.dataset.pending=button.dataset.do;
+        const openingHtml = `<template id="opening">${firstView()}</template>
+        <script>if(location.pathname==="/"){
+          const d=document,r=d.getElementById("app"),h=d.documentElement;
+          let en=false;
+          try{en=JSON.parse(localStorage.getItem("aura-v1"))?.en===true}catch{}
+          h.dir=en?"ltr":"rtl";
+          r.dataset.opening=h.lang=en?"en":"ar";
+          const view=d.getElementById("opening").content;
+          for(const s of view.querySelectorAll("[data-en]"))s.replaceWith(en?s.dataset.en:s.textContent);
+          r.replaceChildren(view);
+          r.onclick=e=>{
+            const b=e.target.closest("button[data-do]");
+            if(b)r.dataset.pending=b.dataset.do;
           };
         }</script>
-        ${style[0]}`;
+        ${style[0]}`.replace(/\n +/g, " ");
         return html.replace(style[0], () => head).replace("</body>", () => openingHtml + "</body>");
       },
     },
