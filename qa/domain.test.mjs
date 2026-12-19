@@ -735,3 +735,41 @@ test("Agreement denominators exclude absent fields independently of completed pa
     rating: { same: 1, compared: 1 },
   });
 });
+
+import {createWear, compareRounds, placement, persistWear, dueAt} from "../wear.ts";
+
+test("Wear ranks separate absence, pass and a tie. Rematches use identity.", () => {
+  const {data:w} = createWear([0,2,5],100);
+  const logged = preference => ({presence:1,strength:2,preference});
+  w.cells[0][0] = logged(0);
+  w.cells[1][0].presence = 0;
+  assert.deepEqual(dueAt(w),[100,3600100,28800100]);
+  w.cells[2][0] = logged(0);
+  assert.equal(placement(w,0,0),null);
+  w.locked = true;
+  assert.deepEqual(placement(w,0,0),{rank:1,tied:true,count:2});
+  assert.equal(placement(w,1,0),null);
+  assert.equal(dueAt(w)[0],null);
+  const {data:r} = createWear([2,0],500,w.id);
+  r.cells[0][0]=logged(2);
+  r.cells[1][0].presence=0;
+  const compare = () => compareRounds(w,[0,5,2],r,[2,0],0,0);
+  assert.equal(compare(),null);
+  r.locked=true;
+  assert.deepEqual(compare(),{from:0,to:2});
+  assert.equal(compareRounds(w,[0,5,2],r,[2,0],1,0),null);
+  assert.equal(compareRounds(w,[],r,[2,0],0,0),null);
+});
+
+test("Wear lock cannot be reversed by stale or edited copies",()=>{
+  const {data,order}=createWear([5,0,2]);
+  for(const row of data.cells)row[0].presence=0;
+  const m=new Map(),db={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+  const prior=persistWear(db,data,order,null);
+  const locked=persistWear(db,{...data,locked:true},order,prior);
+  assert.throws(()=>persistWear(db,data,order,prior),/conflict/);
+  assert.throws(()=>persistWear(db,data,order,locked),/locked/);
+  const bad={...db,setItem:(k,v)=>{if(k.startsWith("aura-wear-v1"))throw Error("quota");m.set(k,v)}};
+  assert.throws(()=>persistWear(bad,createWear([0,2,5]).data,order,null),/quota/);
+  assert.equal(m.size,2);
+});

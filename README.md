@@ -46,3 +46,13 @@ The local UI works offline after loading. A manual save sends a validated snapsh
 
 The endpoint at `/api/workspace` requires the header `X-Workspace: 1`. GET reads the snapshot. PUT and DELETE require same-origin JSON and a matching version. Writes replace the snapshot and its domain rows in one transaction under row-level security. Limits include 512 KiB input, 2,500 projected rows and 40 writes per IP per minute. Only use sample data.
 
+
+## تجارب الارتداء المحلية | Wear sessions
+
+من مجموعة مكتملة أو من اختبار العطور اختر «تجربة الارتداء». عرّف العينات الفعلية بالحروف واستخدم ترتيب الجلسة الجديدة، ولا تفترض أن الحرف يماثل حروف جولة أخرى. يذكّر التطبيق المفتوح بالمراجعة عند البدء وبعد ساعة وثماني ساعات، ولا يرسل تنبيهات خارجية. راجع «سجل الجولات» لاستئناف تسجيل محفوظ. قبل كشف جولة محفوظة يتعيّن نجاح حفظ قفلها. يمكن اختيار عطر وتسجيل جولة ثانية من عطرين بعد الكشف. لا ينتقل أي منهما تلقائيًا إلى السلة أو المفكرة.
+
+- `/wear` starts from a complete set or quick test, or lists local trios. `/wear/history` lists both kinds of rounds. `/rematch` lists independent pair trials started from a revealed trio.
+- Dates are absolute instants displayed in the current time zone. The eight-hour point is a demo check-in, not a claim about longevity. A skipped check, undetected scent, incomplete entry and preference zero are distinct. Rank uses complete detectable readings at the same phase. Compare by scent ID only after reveal.
+- Explicit saves write `aura-wear-v1:<uuid>` and `aura-wear-key-v1:<uuid>` on this browser. Unsaved drafts do not survive reload. A missing key blocks matching. A saved round is locked on explicit reveal before names render. Save again to keep a later favourite. The mapping is local, not designed to conceal data from browser developer tools.
+- Cloud capture, restore, delete and reset do not include these local keys. Clear site storage to remove them, which also removes other local data. Existing quick tests, journal entries and recommendations remain independent.
+- With Node 24 and Chromium available, build first, then run `node qa/wear.mjs final`, `node qa/phase.mjs final` and `node qa/reflection.mjs final` sequentially. Set `AURA_EVIDENCE` to an existing local directory for screenshots. The test fixture intercepts the cloud request and never uploads it.

@@ -58,3 +58,31 @@ test("Anonymous sets and zero scores, complete reveal only and immutable results
   x.entries[0][0][0] = 3;
   assert.throws(() => project(s, revealed.state));
 });
+
+test("No wear clock or letter mapping in guest contract, even after a test is locked", () => {
+  const state = fixture();
+  const initial = project(state, null);
+  for (const extra of [
+    { wear: [] },
+    { rematch: {} },
+    { dueAt: 1 },
+    { letterKey: [5, 2, 0] },
+  ]) {
+    assert.throws(() => project({ ...state, ...extra }, initial.state));
+    assert.throws(() =>
+      project(
+        { ...state, trials: [{ ...state.trials[0], ...extra }] },
+        initial.state,
+      ),
+    );
+  }
+  const t = state.trials[0];
+  t.stage = 2;
+  t.ids = [0, 2, 5];
+  const locked = project(state, initial.state);
+  t.ids.reverse();
+  assert.throws(() => project(state, locked.state));
+  t.stage = 0;
+  t.ids = null;
+  assert.throws(() => project(state, locked.state));
+});

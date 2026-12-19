@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const start = (port) =>
   preview({ preview: { host: "127.0.0.1", port, strictPort: true } });
-const server = await start(4715).catch((e) => {
+const server = await start(5715).catch((e) => {
   if (!["EACCES", "EADDRINUSE"].includes(e.code)) throw e;
   console.log("4715 reserved; using 14715");
   return start(14715);
@@ -51,7 +51,12 @@ try {
         );
       });
       await p.screenshot({
-        path: "qa/round16/" + name + ".png",
+        path:
+          (process.env.AURA_EVIDENCE
+            ? process.env.AURA_EVIDENCE + "/reflection-"
+            : "qa/round16/") +
+          name +
+          ".png",
         fullPage: false,
       });
       assert(
@@ -100,6 +105,22 @@ try {
         /Sylve|Flor|Zeste|سيلف|فلور|زيست|#007654|#ba2043|--tone|--juice|revealArt|crossOpen|class="bottle"/i,
       );
     };
+    await hidden();
+    await el("wearStart:blind").press("Enter");
+    await hidden();
+    await p.goBack();
+    await p.waitForSelector(".blindRate");
+    await el("feel:1").press("Space");
+    await el("score:1").press("Enter");
+    await el("nextVial").press("Enter");
+    assert(
+      await p
+        .locator(".blindRate h2")
+        .evaluate((e) => document.activeElement === e),
+    );
+    await el("code:0").press("Enter");
+    await el("feel:1").press("Space");
+    await el("score:1").press("Enter");
     await hidden();
     await perform(
       "phase:1",

@@ -6126,3 +6126,71 @@ header nav a{font-weight:510}
   .blind .blindRate .choices:not(.trialNext) {gap:6px}
   .blind .blindRate .choices button:not(.primary) {padding-inline:5px}
 }
+
+
+/* Local wear studies */
+.wearEntry,.wearActions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.wearEntry{margin:0 0 16px;border-block:1px solid #b7cfc6}
+.wearEntry :is(button,a){color:var(--green);margin:0;padding:0;font-weight:600}
+.wearDates{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
+.wearDates button,.wearRow{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;text-align:start}
+.wearDates button{padding:12px;font-size:15px}
+.wearDates span{font-size:13px}
+.wearPair{display:grid;grid-template-columns:1fr 1fr;gap:4%;align-items:start}
+.wearScene{text-align:center;color:#fff;padding:40px 12px;background:linear-gradient(157deg,transparent 65%,#06201ba6 65%),radial-gradient(ellipse at 33% 48%,#217c62,#003727 54%,#071b17)}
+.wearScene small{letter-spacing:.32em;color:#e4fff5}
+.wearScene>div{display:flex;margin:24px auto 18px;max-width:510px;justify-content:center;gap:6px}
+.wearScene button,.wearScene button:enabled:hover{display:flex;flex-direction:column;flex:1;min-width:0;padding:20px 0 10px;border-radius:80px 80px 14px 14px;background:none;border:1px solid transparent;color:white;font-size:14px}
+.wearScene button[aria-pressed=true],.wearScene button:enabled:hover{border-color:#b9f4dc;background:linear-gradient(#d2fff524,#04221c40)}
+.wearScene button strong{font:600 19px/1.4 sans-serif;width:48px;border-radius:40px;margin-top:10px}
+.wearScene [aria-pressed=true] strong{background:#b9f4dc;color:#003627}
+.wearScene p{color:#caffeb;min-height:1.6em;margin:0;font-weight:550}
+.wearForm fieldset{border:none;margin:14px 0 0;padding:0;display:flex;gap:6px;flex-wrap:wrap}
+.wearForm legend{font-weight:650;margin-bottom:7px}
+.wearForm fieldset button{flex:auto;padding:7px 9px}
+.wearForm h2{margin:0}
+.wearActions{border-top:1px solid #bbcfc9;padding-top:14px;margin-top:10px}
+.wearPrivacy,.wearActions span{font-size:14px;color:#35584d;line-height:1.8}
+.wearRow{width:100%;padding:18px 10px;border:0;border-block-end:1px solid #bbcec8}
+.wearRow small{letter-spacing:0;color:inherit}
+@media(max-width:740px){
+.wearPair{display:block}
+.wearForm{margin-top:16px}
+.wearDates{gap:4px;margin-bottom:10px}
+.wearDates button{padding:6px;font-size:14px;display:block}
+.wearDates span{display:block;font-size:12px}
+.wearScene{padding:8px}
+.wearScene>div{margin:4px auto}
+.wearScene .spray{height:94px}
+.wearScene button,.wearScene button:enabled:hover{padding:9px 0 4px;gap:2px;font-size:13px}
+.wearScene button strong{margin-top:5px;font-size:16px}
+.wearScene p{font-size:14px}
+.wearForm fieldset button{font-size:14px}
+}
+
+.wearStamp {color:#3f5850;font-size:14px}
+.wearReveal {margin:22px 0;padding:16px 20px;background:#e1eee9;border-inline-start:4px solid var(--green)}
+.wearResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-block:20px}
+.wearResults article{background:white;box-shadow:0 0 0 1px #15332925;min-width:0}
+.wearArt {background:linear-gradient(145deg,#11251d22,#00171099),radial-gradient(ellipse at 35% 30%,var(--tone),#041b17);display:flex;align-items:center;gap:6%;color:white;padding:20px}
+.wearArt .bottle{width:40%;height:155px;filter:drop-shadow(5px 10px 15px #0008)}
+.wearArt h2{margin:0;font-size:26px}
+.wearPoint{display:grid;grid-template-columns:1fr auto;gap:3px;padding:12px 14px;border-bottom:1px solid #c2cdc9;font-size:14px}
+.wearPoint strong{color:var(--green)}
+.wearPoint span{grid-column:1/-1;color:#405a50}
+
+#wearAlarm:empty {display:none}
+#wearAlarm:not(:empty) {display:flex;padding:8px 14px;background:#d4f6e6;color:#003729;font-weight:600}
+.wearResults article>button {margin:10px}
+.wearResults article>.under {padding-inline:0}
+.wearScene button:focus-visible {outline-color:#bbffde}
+.wearForm fieldset {min-width:0}
+.wearRow bdi {unicode-bidi:isolate}
+.wearRow span {font-size:14px}
+@media(max-width:740px){
+.wearStamp {margin:8px 0}
+.wearForm .trialHeading {margin-bottom:6px}
+.wearForm p {margin:6px 0;font-size:14px}
+.wearForm fieldset {margin-top:8px}
+.wearForm legend {margin-bottom:4px}
+}

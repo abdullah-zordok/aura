@@ -1,3 +1,4 @@
+import { createStudio } from "./wear-ui.ts";
 import { mountCloud } from "./cloud/client.ts";
 import { reflection } from "./reflection.ts";
 import { parseMl, limitMl, bundle, commitBundle } from "./volume.ts";
@@ -373,12 +374,28 @@ function crossAction(op: string, n: number, action: string) {
   render(focus);
   app.querySelector("#reflection")?.scrollIntoView({ block: "start" });
 }
+const studio = createStudio({
+  t, tr, num, btn, choice, link, render, go, path, announce,
+  returnTo(i) {
+    draft = fresh(i);
+    layer = 0;
+    go(product(i));
+  },
+  shortName: (i) => shortName(i),
+  art: (i) => bottle(i),
+  log(ids, id, time) {
+    openBook(ids.toSorted((a, b) => a - b));
+    slot = book!.ids.indexOf(id);
+    period = time;
+    go("journal");
+  },
+});
 function blind() {
   const x = trial;
   const warning = trialError
     ? `<p role="alert">${t("تعذّر الوصول إلى الحفظ. مسودتك ما زالت هنا.", "Storage unavailable. Your draft is still here.")} ${btn("retryTrial", t("إعادة المحاولة", "Retry"))}</p>`
     : "";
-  const title = `<div class="sectionTitle"><h1>${blindTitle()}</h1>${link("discovery", sampleTitle(), "under")}</div>`;
+  const title = `<div class="sectionTitle"><h1>${blindTitle()}</h1>${link("discovery", sampleTitle(), "under")}</div>${studio.entry("blind",!!x)}`;
   if (!x)
     return (
       title +
@@ -1221,7 +1238,7 @@ function discovery() {
   const ids = kit.ids;
   return `${phaseUndo && canRestoreSet() ? `<div class="phaseUndo" role="status">${tr(times[phaseUndo.time])} · ${kit.ids.map(shortName).join(" · ")}${btn("tasteRestore", t("تراجع عن النقل", "Undo transfer"))}</div>` : ""}<div class="product discovery"><div class="studio stage">${tray(ids, true)}
  <div class="hint">${swap >= 0 ? t("اختر البديل من القائمة", "Choose a replacement below") : ids.length ? t("اضغط قارورة لاستبدالها", "Select a vial to replace it") : t("اختر عينتك الأولى", "Pick your first sample")}</div></div>
- <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1><p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
+ <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1>${studio.entry("kit",ids.length===3)}<p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
  ${allowed ? `<p>${t("حسب استبعاداتك", "Filtered by your exclusions")} · ${avoid()}</p>${allowed.length < 3 ? t("لا تكفي العطور المتاحة. ", "Too few scents available. ") + link("finder", t("تعديل الاختيارات", "Edit choices"), "under") : ""}` : ""}
  <div class="sampleHead">${swap >= 0
     ? `<span>${t("اختر بديلًا لعطر ", "Replace ")}${shortName(ids[swap])}</span>` + btn("cancel", t("إلغاء الاستبدال", "Cancel exchange"), "plain")
@@ -2878,7 +2895,7 @@ function render(focus = "") {
   doc.lang = t("ar", "en");
   doc.dir = t("rtl", "ltr");
   if (i >= 0 && draft.ids[0] !== i) draft = fresh(i);
-  const page = !p
+  const page = ["wear","wear/history","rematch"].includes(p) ? studio.view() : !p
     ? home()
     : i >= 0
       ? fragrance(i)
@@ -2914,7 +2931,7 @@ function render(focus = "") {
                                     ? order(p)
                                     : "<h1>404</h1>" + shop();
   app.innerHTML = `<header>${link("", mark("inverse") + "AURA", "logo")}<nav>${link("collection", t("العطور", "Collection"))}${link("finder", t("اكتشف عطرك", "Finder"))}${link("discovery", sampleTitle())}${link("gift", giftTitle())}</nav><div>${closetLink()}${btn("lang", t("EN", "عربي"), "plain")}${link("bag", `<svg width="20" height="23" viewBox="0 0 20 23" fill="none" stroke="currentColor"><path d="M2 7H18L19 22H1ZM6 9V5a4 4 0 0 1 8 0V9"/></svg> ${t("السلة", "Bag")} (${num(bag.reduce((v, l) => v + l.qty, 0))})`)} </div></header>
- <div id="alarm">${alarmBanner()}</div><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
+ <div id="alarm">${alarmBanner()}</div><a href="/wear/history" id="wearAlarm" aria-live="polite">${studio.reminder()}</a><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
   document.title = (app.querySelector("h1")?.textContent || "") + " | AURA";
   const expand = app.querySelector('[data-do="expand"]');
   expand?.setAttribute("aria-controls", "catalogFilters");
@@ -2940,6 +2957,7 @@ function go(p: string) {
   route();
 }
 window.onpopstate = () => {
+  studio.resume();
   edit = -1;
   route();
   const index = history.state?.scentLink;
@@ -3100,6 +3118,14 @@ app.onclick = (e) => {
   const action = el.dataset.do!;
   const [op, v] = action.split(":"),
     n = Number(v);
+  if (op === "wearStart") {
+    studio.start(v === "blind" ? trial?.ids ?? [] : kit.ids);
+    return;
+  }
+  if (op.startsWith("wear")) {
+    studio.action(op, n);
+    return;
+  }
   if (/^vol[A-Z]/.test(op)) {
     volumeAction(action, op, n);
     return;
@@ -3691,6 +3717,7 @@ app.onclick = (e) => {
       go("receipt");
       return;
     case "wipe":
+      studio.reset();
       packing = emptyPacking();
       packHistory = [];
       packPreview = undefined;

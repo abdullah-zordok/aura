@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const start = (port) =>
   preview({ preview: { host: "127.0.0.1", port, strictPort: true } });
-const server = await start(4715).catch((e) => {
+const server = await start(5715).catch((e) => {
   if (!["EACCES", "EADDRINUSE"].includes(e.code)) throw e;
   console.log("4715 reserved; using 14715");
   return start(14715);
@@ -51,7 +51,12 @@ try {
         );
       });
       await p.screenshot({
-        path: "qa/round14/" + name + ".png",
+        path:
+          (process.env.AURA_EVIDENCE
+            ? process.env.AURA_EVIDENCE + "/phase-"
+            : "qa/round14/") +
+          name +
+          ".png",
         fullPage: false,
       });
       assert(
@@ -66,6 +71,23 @@ try {
 
     await go("discovery");
     for (const id of [0, 2, 5]) await click("sample:" + id);
+    await el("wearStart:kit").press("Enter");
+    assert.equal(new URL(p.url()).pathname, "/wear");
+    await click("wearpresence:1");
+    await click("wearstrength:1");
+    await click("wearpreference:0");
+    await click("wearPhase:1");
+    assert.equal(
+      await el("wearpresence:1").getAttribute("aria-pressed"),
+      "false",
+    );
+    await click("wearPhase:0");
+    assert.equal(
+      await el("wearpreference:0").getAttribute("aria-pressed"),
+      "true",
+    );
+    await p.goBack();
+    await p.waitForSelector(".discovery");
     await click("add");
     await go("review");
     await click("confirm");
