@@ -223,6 +223,33 @@ function home() {
    .join("")}</div></section>
  <section class="band"><div><small>AURA / 3 × 2 ML</small><h2>${sampleTitle()}</h2><p>${t("جرّب ثلاثة عطور قبل اختيار زجاجتك.", "Try three fragrances before choosing your bottle.")}</p>${link("discovery", t("اختر العينات", "Choose samples"), "primary")} ${btn("duoNew", compareTitle(), "plain")}</div><div class="homeKit">${tray([1, 0, 3])}</div></section>`;
 }
+// The grid keeps its links, names and image aspect ratios even before the
+// detailed SVG artwork is needed. The family gallery is always drawn eagerly.
+function scentArt(i: number) {
+  return plant(scents[i].layers[1]) + bottle(i);
+}
+function drawCard(photo: HTMLElement) {
+  const id = photo.dataset.art;
+  if (id === undefined || !photo.isConnected) return;
+  cardObserver?.unobserve(photo);
+  delete photo.dataset.art;
+  photo.innerHTML = scentArt(Number(id));
+}
+const cardObserver = typeof IntersectionObserver === "undefined" ? null :
+  new IntersectionObserver((entries) => {
+    for (const entry of entries)
+      if (entry.isIntersecting) drawCard(entry.target as HTMLElement);
+  }, { rootMargin: "320px 0px" });
+function drawAllCards() {
+  app.querySelectorAll<HTMLElement>("[data-art]").forEach(drawCard);
+}
+window.addEventListener("beforeprint", drawAllCards);
+app.addEventListener("focusin", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const photo = event.target.closest(".catalogCard")?.querySelector<HTMLElement>("[data-art]");
+  if (photo) drawCard(photo);
+});
+
 function card(i: number, match?: { alternative: boolean; matches: boolean[] }) {
   const s = scents[i];
   const character = tr(families[s.family]) + " · " + tr(q[3][1 + s.tags[3][0]]);
@@ -235,7 +262,9 @@ function card(i: number, match?: { alternative: boolean; matches: boolean[] }) {
     </button>
     ${link(product(i), view + `<span class="sr"> · ${shortName(i)}</span>`, "under")}
   </div>`;
-  const art = `<div class="photo" style="--tone:${s.color}">${plant(s.layers[1])}${bottle(i)}</div>`;
+  const art = match
+    ? `<div class="photo" style="--tone:${s.color}">${scentArt(i)}</div>`
+    : `<div class="photo" style="--tone:${s.color}" data-art="${i}"></div>`;
   if (!match)
     return `<article class="catalogCard">${link(product(i), art + `<h2>${name(i)}</h2>`)}<p>${character}${price}</p>${actions}</article>`;
   const rankLabel = match.alternative ? t("البديل", "Alternative") : t("ترشيحنا", "Our pick");
@@ -267,7 +296,6 @@ function restoreTrials() {
   }
   trial ??= sessions.values().next().value;
 }
-restoreTrials();
 function begin(ids: number[]) {
   reflecting = undefined;
   const k = bookKey(ids);
@@ -493,11 +521,19 @@ let books: Book[] = [],
   viewNotes = false,
   notice = "",
   confirmDelete = false;
-try {
-  books = decode(localStorage.getItem(journalKey));
-  book = structuredClone(books[0]);
-} catch {
-  notice = "error";
+let libraryLoaded = false;
+function loadLibrary() {
+  if (libraryLoaded) return;
+  libraryLoaded = true;
+  restoreTrials();
+  loadShelves();
+  readStudio();
+  try {
+    books = decode(localStorage.getItem(journalKey));
+    book = structuredClone(books[0]);
+  } catch {
+    notice = "error";
+  }
 }
 const bookTitle = () => t("مفكرة العيّنات", "Sample journal");
 function openBook(ids: number[]) {
@@ -1455,7 +1491,6 @@ function loadShelves() {
   editShelf = undefined;
   deletePrompt = false;
 }
-loadShelves();
 function remember() {
   historyStack.push(structuredClone({ shelves, activeShelf }));
   if (historyStack.length > 25) historyStack.shift();
@@ -1855,7 +1890,6 @@ function readStudio() {
     );
   }
 }
-readStudio();
 function persistPairs(next: Pair[]) {
   try {
     const raw = localStorage.getItem(pairKey);
@@ -2891,6 +2925,8 @@ function render(focus = "") {
   live.textContent = "";
   const p = path(),
     i = current();
+  // A direct catalog visit uses only aura-v1 and the wear reminder.
+  if (p !== "collection") loadLibrary();
   const doc = document.documentElement;
   doc.lang = t("ar", "en");
   doc.dir = t("rtl", "ltr");
@@ -2930,9 +2966,14 @@ function render(focus = "") {
                                   : ["bag", "review", "receipt"].includes(p)
                                     ? order(p)
                                     : "<h1>404</h1>" + shop();
+  cardObserver?.disconnect();
   app.innerHTML = `<header>${link("", mark("inverse") + "AURA", "logo")}<nav>${link("collection", t("العطور", "Collection"))}${link("finder", t("اكتشف عطرك", "Finder"))}${link("discovery", sampleTitle())}${link("gift", giftTitle())}</nav><div>${closetLink()}${btn("lang", t("EN", "عربي"), "plain")}${link("bag", `<svg width="20" height="23" viewBox="0 0 20 23" fill="none" stroke="currentColor"><path d="M2 7H18L19 22H1ZM6 9V5a4 4 0 0 1 8 0V9"/></svg> ${t("السلة", "Bag")} (${num(bag.reduce((v, l) => v + l.qty, 0))})`)} </div></header>
  <div id="alarm">${alarmBanner()}</div><a href="/wear/history" id="wearAlarm" aria-live="polite">${studio.reminder()}</a><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
   document.title = (app.querySelector("h1")?.textContent || "") + " | AURA";
+  if (p === "collection") {
+    if (!cardObserver) drawAllCards();
+    else app.querySelectorAll("[data-art]").forEach((photo) => cardObserver.observe(photo));
+  }
   const expand = app.querySelector('[data-do="expand"]');
   expand?.setAttribute("aria-controls", "catalogFilters");
   expand?.setAttribute("aria-expanded", String(expanded));
@@ -3717,6 +3758,7 @@ app.onclick = (e) => {
       go("receipt");
       return;
     case "wipe":
+      loadLibrary();
       studio.reset();
       packing = emptyPacking();
       packHistory = [];
@@ -3813,6 +3855,8 @@ function publicLine(l: Line) {
   };
 }
 function captureAura() {
+  // A manual cloud save from the catalog must include existing journals.
+  loadLibrary();
   const vault = codes();
   const trials = [...sessions.values()]
     .sort((a, b) => Number(b === trial) - Number(a === trial))

@@ -71,7 +71,9 @@ export function createStudio(ui: UI) {
       timeZoneName: "short",
     });
   const current = () => rounds.get(history.state?.wear);
-  function load() {
+  let historyLoaded = false;
+  function load(remindersOnly = false) {
+    historyLoaded = !remindersOnly;
     failed = false;
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -80,6 +82,9 @@ export function createStudio(ui: UI) {
         try {
           const id = key.slice(recordPrefix.length),
             raw = localStorage.getItem(key)!;
+          // Locked rounds cannot have reminders. Defer their validation and
+          // letter keys until history opens, without changing existing storage.
+          if (remindersOnly && JSON.parse(raw).locked === true) continue;
           const data = decodeWear(raw, id);
           if (!rounds.has(id))
             rounds.set(id, {
@@ -96,10 +101,14 @@ export function createStudio(ui: UI) {
       failed = true;
     }
   }
-  load();
+  load(path() === "collection");
+  function ensureHistory() {
+    if (!historyLoaded) load();
+  }
   // Browser history carries only the round ID. Recompute the due check on
   // reload or navigation without carrying a pending reveal across rounds.
   function resume() {
+    if (history.state?.wear) ensureHistory();
     const round = current();
     if (round && destination(round.data) === path()) select(round);
     else {
@@ -179,17 +188,16 @@ export function createStudio(ui: UI) {
   function reminder() {
     if (["wear", "wear/history", "rematch", "blind"].includes(path()))
       return "";
-    return all().some(
-      (r) =>
-        !r.data.locked &&
-        r.order &&
-        dueAt(r.data).some((v, i) => i > 0 && v !== null && v <= Date.now()),
-    )
-      ? t(
+    for (const r of rounds.values()) {
+      if (!r.data.locked && r.order &&
+          dueAt(r.data).some((v, i) => i > 0 && v !== null && v <= Date.now())) {
+        return t(
           "حان موعد تسجيل الارتداء · كمّل تجربتك",
           "Wear check due · Continue your test",
-        )
-      : "";
+        );
+      }
+    }
+    return "";
   }
   setInterval(tick, 15000);
   window.addEventListener("storage", (e) => {
@@ -319,6 +327,7 @@ export function createStudio(ui: UI) {
     }</div>`;
   }
   function view() {
+    ensureHistory();
     const r = current();
     const archive = path() === "wear/history";
     const historyLabel = t("سجل الجولات", "Round history");
