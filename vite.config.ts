@@ -5,16 +5,20 @@ import { navigationBar, opening } from "./opening.ts";
 // Generate both locales with the same templates as client-side navigation.
 // Only the home route mounts this markup. No user data enters the generated HTML.
 function firstView() {
-  // Only text differs. Resolve each pair before mounting so no translation
-  // wrappers remain in the layout or the accessibility tree.
-  const t = (ar: string, en: string) =>
-    `<span data-en="${en.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${ar}</span>`;
+  // Arabic is ready to render. Comments mark the adjacent text nodes
+  // for saved English visits, without adding elements to the layout.
+  const t = (ar: string, en: string) => {
+    if (!ar || !en || en.includes("--") || /[<>]/.test(ar + en))
+      throw new Error("Opening translations must be plain text");
+    return `<!--${en}-->${ar}<!---->`;
+  };
   return (
     navigationBar(t, t("٠", "0")) +
     '<main tabindex="-1">' +
     opening(t).replaceAll(/g\d+-/g, "o-") +
     "</main>"
   )
+    .replaceAll("<!----><", "<")
     .replaceAll(' class=""', "")
     // Keep quoted values before "/>" so the slash never joins an SVG value.
     .replace(/="([\w#.%:-]+)"(?=[ >])/g, "=$1");
@@ -64,11 +68,14 @@ export default defineConfig({
           const d=document,r=d.getElementById("app"),h=d.documentElement;
           let en=false;
           try{en=JSON.parse(localStorage.getItem("aura-v1"))?.en===true}catch{}
-          h.dir=en?"ltr":"rtl";
-          r.dataset.opening=h.lang=en?"en":"ar";
-          const view=d.getElementById("opening").content;
-          for(const s of view.querySelectorAll("[data-en]"))s.replaceWith(en?s.dataset.en:s.textContent);
-          r.replaceChildren(view);
+          const v=d.getElementById("opening").content;
+          if(en){
+            h.dir="ltr";h.lang="en";
+            let w=d.createTreeWalker(v,128),n;
+            while(n=w.nextNode())if(n.data)n.nextSibling.data=n.data;
+          }
+          r.dataset.opening=h.lang;
+          r.replaceChildren(v);
           r.onclick=e=>{
             const b=e.target.closest("button[data-do]");
             if(b)r.dataset.pending=b.dataset.do;
