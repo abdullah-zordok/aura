@@ -1,0 +1,288 @@
+#rotation .weekHead,
+.weekLine,
+.weekTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#rotation .weekHead {
+  margin-bottom: 20px;
+}
+#rotation h1 {
+  margin: 0;
+}
+.weekHead > div {
+  display: flex;
+  gap: 12px;
+}
+.weekHead a {
+  color: var(--green);
+}
+.weekDisplay {
+  background:
+    radial-gradient(ellipse at 50% 120%, #174a3d, transparent 68%),
+    linear-gradient(115deg, #0b2620, #0c1715);
+  color: white;
+  padding: 18px clamp(14px, 2.5vw, 40px) 25px;
+}
+.weekLine {
+  font-size: 15px;
+  color: #d9ede5;
+  border-bottom: 1px solid #ffffff38;
+  padding-bottom: 13px;
+  margin-bottom: 18px;
+}
+#weekCount {
+  font:
+    500 26px/1 "Cormorant Garamond",
+    serif;
+  color: white;
+}
+#weekRack {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+#weekRack button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  grid-template-columns: 100%;
+  gap: 0;
+  padding: 10px 1px 5px;
+  border: 1px solid transparent;
+  color: #dfece7;
+  background: transparent;
+  font-size: 15px;
+}
+#weekRack button:hover {
+  background: #ffffff0c;
+}
+#weekRack button[aria-pressed="true"] {
+  background: linear-gradient(#ffffff17, #85ddbc12);
+  border-color: #88dfbc;
+  color: white;
+}
+#weekRack button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+#weekRack .weekArt {
+  width: 100%;
+  height: clamp(122px, 14vw, 205px);
+  display: grid;
+  place-items: center;
+  margin: 7px 0 10px;
+  position: relative;
+  background: radial-gradient(ellipse at 50% 78%, var(--tone), transparent 71%);
+  border-bottom: 1px solid #bed8ce80;
+  box-shadow: 0 5px 4px -4px #000;
+}
+#weekRack .weekArt::after {
+  position: absolute;
+  bottom: 0;
+  width: 90%;
+  height: 7px;
+  border-radius: 50%;
+  background: #0007;
+  content: "";
+  filter: blur(3px);
+}
+#weekRack .bottle {
+  position: absolute;
+  bottom: 0;
+  max-width: 100%;
+  height: 98%;
+  z-index: 1;
+  filter: drop-shadow(3px 5px 4px #0006);
+}
+#weekRack .vacant {
+  font: 300 29px/1 sans-serif;
+  color: #d4f3e6;
+}
+#weekRack .vacant::before {
+  content: "";
+  position: absolute;
+  width: 56%;
+  height: 66%;
+  bottom: 0;
+  border: 1px dashed #d5efe77a;
+  border-radius: 30% 30% 8% 8%;
+}
+#weekRack strong {
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 520;
+}
+html[lang="en"] #weekRack strong {
+  font:
+    500 25px/1.2 "Cormorant Garamond",
+    serif;
+}
+#weekRack small {
+  font-size: 13px;
+  min-height: 22px;
+  color: #acf0d7;
+}
+#rotation .weekTools {
+  justify-content: start;
+  margin: 18px 0 24px;
+  gap: 9px;
+}
+.weekTools span {
+  margin-inline-start: auto;
+  color: #40574f;
+  font-size: 14px;
+}
+.weekEdit {
+  border-top: 1px solid #afc2bf;
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  gap: 4%;
+  padding-top: 25px;
+}
+.weekEdit h2 {
+  margin-bottom: 6px;
+}
+.weekEdit h3 {
+  margin-bottom: 12px;
+  font-weight: 560;
+}
+.weekEdit p {
+  margin-bottom: 10px;
+}
+.weekEdit .weekRepeat,
+.weekWarn {
+  color: var(--green);
+  font-weight: 560;
+}
+.weekPool {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(193px, 100%), 1fr));
+  gap: 9px;
+}
+.weekPool button {
+  text-align: start;
+  justify-content: start;
+  padding: 9px 12px;
+  gap: 12px;
+  font-size: 16px;
+}
+.weekPool small,
+#weekRack small {
+  letter-spacing: normal;
+}
+.weekPool small {
+  color: inherit;
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.weekPool button > small {
+  margin-inline-start: auto;
+}
+.weekChip {
+  width: 13px;
+  height: 30px;
+  background: var(--tone);
+  border-radius: 1px;
+  outline: 1px solid #ffffffa6;
+}
+#rotation button.primary {
+  gap: 6px;
+}
+@media (max-width: 950px) {
+  .weekEdit {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  #weekRack button {
+    font-size: 14px;
+  }
+  #weekRack strong {
+    font-size: 15px;
+  }
+  html[lang="en"] #weekRack strong {
+    font-size: 21px;
+  }
+  .weekTools span {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 700px) {
+  #rotation .weekHead {
+    gap: 3px;
+    margin-bottom: 12px;
+  }
+  #rotation .weekHead a:first-child {
+    margin-inline-start: 0;
+  }
+  #rotation .weekDisplay {
+    padding: 10px 8px 14px;
+    margin-inline: -6px;
+  }
+  #weekRack {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 6px 2px;
+  }
+  #weekRack button {
+    grid-column: span 2;
+    padding: 4px 0 1px;
+    font-size: 13px;
+  }
+  #weekRack button:nth-child(5) {
+    grid-column: 2 / span 2;
+  }
+  #weekRack .weekArt {
+    height: clamp(74px, 21vw, 121px);
+    margin: 4px 0;
+  }
+  #weekRack small {
+    min-height: 18px;
+    font-size: 12px;
+  }
+  #weekRack strong {
+    font-size: 14px;
+  }
+  html[lang="en"] #weekRack strong {
+    font-size: 19px;
+  }
+  .weekLine {
+    font-size: 14px;
+    padding: 0 4px 8px;
+    margin-bottom: 8px;
+  }
+  #weekCount {
+    font-size: 21px;
+  }
+  #rotation .weekTools {
+    gap: 6px;
+    margin: 12px 0;
+  }
+  #rotation .weekTools button {
+    padding: 6px 9px;
+    min-height: 46px;
+    font-size: 14px;
+    flex: 1 0 auto;
+  }
+  .weekTools span {
+    width: 100%;
+  }
+  .weekEdit {
+    padding-top: 16px;
+  }
+  .weekPool {
+    grid-template-columns: 1fr 1fr;
+  }
+  .weekPool button {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 9px;
+  }
+  .weekPool button > small {
+    width: 100%;
+    margin-inline-start: 20px;
+  }
+}

@@ -6,25 +6,16 @@ import {
   blankReading,
   complete,
   createWear,
-  decodeWear,
   dueAt,
   editReading,
   offsets,
   persistWear,
-  readOrder,
-  recordPrefix,
   type Wear,
 } from "./wear.ts";
 import { times, ratings } from "./journal.ts";
 
-type Round = {
-  data: Wear;
-  order: number[] | null;
-  prior: string | null;
-  dirty: boolean;
-  undo?: Wear;
-};
-type UI = {
+import type { Round, WearStore } from "./wear-store.ts";
+export type UI = {
   returnTo: (id: number) => void;
   announce: (message: string) => void;
   art: (id: number) => string;
@@ -40,14 +31,13 @@ type UI = {
   go: (p: string) => void;
   path: () => string;
 };
-export function createStudio(ui: UI) {
+export function createStudio(ui: UI, store: WearStore) {
   const { t, tr, num, btn, choice, link, go, path, render } = ui;
-  const rounds = new Map<string, Round>();
+  const {rounds, ensureHistory} = store;
   let phase = 0,
     letter = 0,
     prompt = false,
-    feedback = "",
-    failed = false;
+    feedback = "";
   const code = (i: number) => "ABC"[i];
   const title = () =>
     path() === "rematch"
@@ -71,40 +61,6 @@ export function createStudio(ui: UI) {
       timeZoneName: "short",
     });
   const current = () => rounds.get(history.state?.wear);
-  let historyLoaded = false;
-  function load(remindersOnly = false) {
-    historyLoaded = !remindersOnly;
-    failed = false;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key?.startsWith(recordPrefix)) continue;
-        try {
-          const id = key.slice(recordPrefix.length),
-            raw = localStorage.getItem(key)!;
-          // Locked rounds cannot have reminders. Defer their validation and
-          // letter keys until history opens, without changing existing storage.
-          if (remindersOnly && JSON.parse(raw).locked === true) continue;
-          const data = decodeWear(raw, id);
-          if (!rounds.has(id))
-            rounds.set(id, {
-              data,
-              prior: raw,
-              order: readOrder(localStorage, data),
-              dirty: false,
-            });
-        } catch {
-          failed = true;
-        }
-      }
-    } catch {
-      failed = true;
-    }
-  }
-  load(path() === "collection");
-  function ensureHistory() {
-    if (!historyLoaded) load();
-  }
   // Browser history carries only the round ID. Recompute the due check on
   // reload or navigation without carrying a pending reveal across rounds.
   function resume() {
@@ -122,13 +78,11 @@ export function createStudio(ui: UI) {
   const all = () =>
     [...rounds.values()].sort((a, b) => b.data.started - a.data.started);
   const warning = () =>
-    failed
+    store.failed
       ? `<p role="alert">${t("تعذّرت قراءة بعض الجولات. لن نغيّر النسخ المحفوظة.", "Some rounds could not be read. Stored copies are unchanged.")}</p>`
       : "";
   const privacy = () =>
     `<p class="wearPrivacy">${t("المواعيد عند البداية وبعد ساعة وبعد ٨ ساعات. الحفظ اختياري على هذا المتصفح فقط. احفظ قبل التحديث، فمسح بيانات الموقع يفقدك الجلسة ومفتاح الحروف. التذكير داخل التطبيق فقط.", "Check in at the start, after 1 hour and after 8 hours. Saving is optional on this browser only. Save before reloading. Clearing site data loses sessions and letter keys. Reminders appear only in the app.")}</p>`;
-  const entry = (source: string, ready: boolean) =>
-    `<div class="wearEntry">${ready ? btn("wearStart:" + source, title(), "under plain") : ""}${link("wear/history", t("كمّل تجربتك", "Continue your test"), "under")}</div>`;
   function select(r: Round) {
     history.replaceState({ ...history.state, wear: r.data.id }, "");
     phase = Math.max(
@@ -149,12 +103,6 @@ export function createStudio(ui: UI) {
     select(r);
     render("main");
   }
-  function start(ids: number[]) {
-    if (ids.length !== 3) return;
-    const r = { ...createWear(ids), prior: null, dirty: true };
-    rounds.set(r.data.id, r);
-    enter(r);
-  }
   const scheduled = (w: Wear, i: number) => {
     const due = dueAt(w)[i];
     return due === null
@@ -171,11 +119,6 @@ export function createStudio(ui: UI) {
       : t("حان وقت التسجيل · ", "Time to log · ") + tr(times[i]);
   }
   function tick() {
-    const banner = document.getElementById("wearAlarm");
-    if (banner) {
-      const msg = reminder();
-      if (banner.textContent !== msg) banner.textContent = msg;
-    }
     const w = current()?.data;
     if (!w || w.locked || path() !== destination(w)) return;
     const text = (s: string, msg: string) => {
@@ -185,28 +128,7 @@ export function createStudio(ui: UI) {
     text("#wearDue", notice(w));
     offsets.forEach((_, i) => text("#due" + i, scheduled(w, i)));
   }
-  function reminder() {
-    if (["wear", "wear/history", "rematch", "blind"].includes(path()))
-      return "";
-    for (const r of rounds.values()) {
-      if (!r.data.locked && r.order &&
-          dueAt(r.data).some((v, i) => i > 0 && v !== null && v <= Date.now())) {
-        return t(
-          "حان موعد تسجيل الارتداء · كمّل تجربتك",
-          "Wear check due · Continue your test",
-        );
-      }
-    }
-    return "";
-  }
   setInterval(tick, 15000);
-  window.addEventListener("storage", (e) => {
-    if (e.key === null || e.key.startsWith("aura-wear-key-v1:")) {
-      for (const r of rounds.values())
-        if (r.prior && (!e.key || e.key.endsWith(r.data.id))) r.order = null;
-      if (["wear", "wear/history", "rematch"].includes(path())) render("main");
-    }
-  });
   window.addEventListener("pageshow", tick);
   function list() {
     return (
@@ -528,15 +450,10 @@ export function createStudio(ui: UI) {
     render(focus ? '[data-do="' + focus + '"]' : ".wearActions [role=status]");
   }
   return {
-    entry,
     resume,
     view,
-    start,
     action,
-    reminder,
     reset() {
-      rounds.clear();
-      load();
       pair = [];
       context = 0;
       prompt = false;

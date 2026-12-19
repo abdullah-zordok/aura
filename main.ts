@@ -1,4 +1,6 @@
-import { createStudio } from "./wear-ui.ts";
+import { createWearStore } from "./wear-store.ts";
+import type { UI, createStudio } from "./wear-ui.ts";
+import type { createRotation } from "./rotation-ui.ts";
 import { mountCloud } from "./cloud/client.ts";
 import { reflection } from "./reflection.ts";
 import { parseMl, limitMl, bundle, commitBundle } from "./volume.ts";
@@ -233,7 +235,7 @@ function drawCard(photo: HTMLElement) {
   if (id === undefined || !photo.isConnected) return;
   cardObserver?.unobserve(photo);
   delete photo.dataset.art;
-  photo.innerHTML = scentArt(Number(id));
+  photo.innerHTML = photo.hasAttribute("data-flacon") ? bottle(Number(id)) : scentArt(Number(id));
 }
 const cardObserver = typeof IntersectionObserver === "undefined" ? null :
   new IntersectionObserver((entries) => {
@@ -246,7 +248,7 @@ function drawAllCards() {
 window.addEventListener("beforeprint", drawAllCards);
 app.addEventListener("focusin", (event) => {
   if (!(event.target instanceof Element)) return;
-  const photo = event.target.closest(".catalogCard")?.querySelector<HTMLElement>("[data-art]");
+  const photo = event.target.closest(".catalogCard, [data-day]")?.querySelector<HTMLElement>("[data-art]");
   if (photo) drawCard(photo);
 });
 
@@ -402,7 +404,7 @@ function crossAction(op: string, n: number, action: string) {
   render(focus);
   app.querySelector("#reflection")?.scrollIntoView({ block: "start" });
 }
-const studio = createStudio({
+const ui: UI = {
   t, tr, num, btn, choice, link, render, go, path, announce,
   returnTo(i) {
     draft = fresh(i);
@@ -417,13 +419,37 @@ const studio = createStudio({
     period = time;
     go("journal");
   },
-});
+};
+const wear = createWearStore(ui);
+let studio: ReturnType<typeof createStudio> | undefined;
+let rotation: ReturnType<typeof createRotation> | undefined;
+let navigation = 0;
+async function openStudio() {
+  const mod = await import("./wear-ui.ts");
+  return studio ??= mod.createStudio(ui, wear);
+}
+async function openRotation() {
+  const mod = await import("./rotation-ui.ts");
+  return rotation ??= mod.createRotation(ui, () => ({fav, shelves, error: shelfStatus === "error" || !storage}));
+}
+function deferred(open: () => Promise<unknown>) {
+  const visit = navigation;
+  open().then(() => {
+    if (visit === navigation) render("main");
+  }, () => {
+    if (visit !== navigation) return;
+    const main = app.querySelector("main")!;
+    main.innerHTML = back() + '<p role="alert">' + t("تعذّر تحميل الصفحة. تحقّق من الاتصال.", "Could not load this page. Check your connection.") + "</p>" + btn("reloadPage", t("إعادة التحميل", "Reload"));
+    main.focus();
+  });
+  return '<h1 aria-busy="true">' + t("جارٍ التحميل…", "Loading…") + "</h1>";
+}
 function blind() {
   const x = trial;
   const warning = trialError
     ? `<p role="alert">${t("تعذّر الوصول إلى الحفظ. مسودتك ما زالت هنا.", "Storage unavailable. Your draft is still here.")} ${btn("retryTrial", t("إعادة المحاولة", "Retry"))}</p>`
     : "";
-  const title = `<div class="sectionTitle"><h1>${blindTitle()}</h1>${link("discovery", sampleTitle(), "under")}</div>${studio.entry("blind",!!x)}`;
+  const title = `<div class="sectionTitle"><h1>${blindTitle()}</h1>${link("discovery", sampleTitle(), "under")}</div>${wear.entry("blind",!!x)}`;
   if (!x)
     return (
       title +
@@ -521,12 +547,12 @@ let books: Book[] = [],
   viewNotes = false,
   notice = "",
   confirmDelete = false;
-let libraryLoaded = false;
+let libraryLoaded = false, shelvesLoaded = false;
 function loadLibrary() {
   if (libraryLoaded) return;
   libraryLoaded = true;
   restoreTrials();
-  loadShelves();
+  if (!shelvesLoaded) loadShelves();
   readStudio();
   try {
     books = decode(localStorage.getItem(journalKey));
@@ -835,7 +861,7 @@ function collection() {
       : t("جرّب اسمًا آخر أو خفّف الفلاتر.", "Try another name or fewer filters.")}</p>
     ${btn("showAll", t("عرض كل العطور", "Show all scents"), "primary")}</div>`;
   return `${gallery(rows[0]?.index ?? 0)}<div id="catalog"><form id="lookup"><input type="search" dir="auto" id="query" autocomplete="off" value="${esc(query)}" aria-label="${t("بحث", "Search")}" placeholder="${t("اسم العطر أو العائلة أو المكوّن", "Scent, family or note")}"><button type="submit">${t("بحث", "Search")}</button></form><div class="resultTools">${btn("costStart:0", decisionTitle(), "primary")}${btn("expand", t("تصفية وترتيب", "Filter & sort") + (expanded ? " −" : " +"))}${btn("clear", t("مسح الفلاتر", "Clear filters"), "plain")}</div><div id="catalogFilters" class="choices" ${expanded ? "" : 'style="display:none"'}>${lists.map((list, i) => `<label>${tr(titles[i])}<select data-index="${i}">${i === 4 ? "" : '<option value="-1">' + t("الكل", "All") + "</option>"}${list.map((v, j) => `<option value="${j}" ${filters[i] === j ? "selected" : ""}>${tr(v)}</option>`).join("")}</select></label>`).join("")}${choice("liked", t("المفضلة", "Saved"), liked)}</div></div>
-    <div class="catalogSummary">${summary.map(label => `<span>${label}</span>`).join(" ")}</div>
+    <div class="catalogSummary">${liked ? weekLink() : ""}${summary.map(label => `<span>${label}</span>`).join(" ")}</div>
     ${expanded || filters[3] >= 0 ? `<p>${avoid()}</p>` : ""}
     <div class="grid">${rows.map((s) => card(s.index)).join("") || empty}</div>`;
 }
@@ -1278,7 +1304,7 @@ function discovery() {
   const ids = kit.ids;
   return `${phaseUndo && canRestoreSet() ? `<div class="phaseUndo" role="status">${tr(times[phaseUndo.time])} · ${kit.ids.map(shortName).join(" · ")}${btn("tasteRestore", t("تراجع عن النقل", "Undo transfer"))}</div>` : ""}<div class="product discovery"><div class="studio stage">${tray(ids, true)}
  <div class="hint">${swap >= 0 ? t("اختر البديل من القائمة", "Choose a replacement below") : ids.length ? t("اضغط قارورة لاستبدالها", "Select a vial to replace it") : t("اختر عينتك الأولى", "Pick your first sample")}</div></div>
- <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1>${studio.entry("kit",ids.length===3)}<p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
+ <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1>${wear.entry("kit",ids.length===3)}<p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
  ${allowed ? `<p>${t("حسب استبعاداتك", "Filtered by your exclusions")} · ${avoid()}</p>${allowed.length < 3 ? t("لا تكفي العطور المتاحة. ", "Too few scents available. ") + link("finder", t("تعديل الاختيارات", "Edit choices"), "under") : ""}` : ""}
  <div class="sampleHead">${swap >= 0
     ? `<span>${t("اختر بديلًا لعطر ", "Replace ")}${shortName(ids[swap])}</span>` + btn("cancel", t("إلغاء الاستبدال", "Cancel exchange"), "plain")
@@ -1465,6 +1491,7 @@ function order(mode: string) {
            : link("review", t("مراجعة الطلب", "Review order"), "primary"))
  }`;
 }
+const weekLink = () => link("rotation", t("جدول الأسبوع", "Weekly rotation"), "under");
 const closetTitle = () => t("خزانة العطور", "Scent wardrobe");
 const mark = (variant: string) =>
   `<img class="crest" src="/brand/${variant}.svg" alt="" width="36" height="36">`;
@@ -1484,6 +1511,7 @@ let shelves: Shelf[] = [],
   sourceOpen = true;
 const historyStack: { shelves: Shelf[]; activeShelf: number }[] = [];
 function loadShelves() {
+  shelvesLoaded = true;
   try {
     shelves = decodeWardrobe(localStorage.getItem(wardrobeKey));
     shelfStatus = "";
@@ -1805,7 +1833,7 @@ function packAction(op: string, n: number, action: string) {
 }
 function wardrobe() {
   const shelf = shelves[activeShelf];
-  const title = `<div class="sectionTitle closetTitle"><h1>${mark("mark")}${closetTitle()}</h1>${editShelf ? "" : `<div class="closetActions">${btn("packOpen", packTitle(), "primary")}${btn("mixShelf", pairTitle())}</div>`}${!editShelf && shelves.length < 4 ? btn("shelfNew", t("+ رف جديد", "+ New shelf"), "primary") : ""}</div>`;
+  const title = `<div class="sectionTitle closetTitle"><h1>${mark("mark")}${closetTitle()}</h1>${editShelf ? "" : `<div class="closetActions">${weekLink()}${btn("packOpen", packTitle(), "primary")}${btn("mixShelf", pairTitle())}</div>`}${!editShelf && shelves.length < 4 ? btn("shelfNew", t("+ رف جديد", "+ New shelf"), "primary") : ""}</div>`;
   if (editShelf) return title + shelfEditor(editShelf);
   const status =
     shelfStatus === "error"
@@ -2929,13 +2957,16 @@ function render(focus = "") {
   live.textContent = "";
   const p = path(),
     i = current();
-  // A direct catalog visit uses only aura-v1 and the wear reminder.
-  if (p !== "collection") loadLibrary();
+  // Keep private journals off the initial home, catalog and weekly planner paths.
+  if (p === "rotation") {
+    if (!shelvesLoaded) loadShelves();
+  } else if (p && p !== "collection") loadLibrary();
   const doc = document.documentElement;
   doc.lang = t("ar", "en");
   doc.dir = t("rtl", "ltr");
   if (i >= 0 && draft.ids[0] !== i) draft = fresh(i);
-  const page = ["wear","wear/history","rematch"].includes(p) ? studio.view() : !p
+  const page = p === "rotation" ? rotation?.view() ?? deferred(openRotation)
+    : ["wear","wear/history","rematch"].includes(p) ? studio?.view() ?? deferred(openStudio) : !p
     ? home()
     : i >= 0
       ? fragrance(i)
@@ -2972,9 +3003,9 @@ function render(focus = "") {
                                     : "<h1>404</h1>" + shop();
   cardObserver?.disconnect();
   app.innerHTML = `<header>${link("", mark("inverse") + "AURA", "logo")}<nav>${link("collection", t("العطور", "Collection"))}${link("finder", t("اكتشف عطرك", "Finder"))}${link("discovery", sampleTitle())}${link("gift", giftTitle())}</nav><div>${closetLink()}${btn("lang", t("EN", "عربي"), "plain")}${link("bag", `<svg width="20" height="23" viewBox="0 0 20 23" fill="none" stroke="currentColor"><path d="M2 7H18L19 22H1ZM6 9V5a4 4 0 0 1 8 0V9"/></svg> ${t("السلة", "Bag")} (${num(bag.reduce((v, l) => v + l.qty, 0))})`)} </div></header>
- <div id="alarm">${alarmBanner()}</div><a href="/wear/history" id="wearAlarm" aria-live="polite">${studio.reminder()}</a><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
+ <div id="alarm">${alarmBanner()}</div><a href="/wear/history" id="wearAlarm" aria-live="polite">${wear.reminder()}</a><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
   document.title = (app.querySelector("h1")?.textContent || "") + " | AURA";
-  if (p === "collection") {
+  if (p === "collection" || p === "rotation") {
     if (!cardObserver) drawAllCards();
     else app.querySelectorAll("[data-art]").forEach((photo) => cardObserver.observe(photo));
   }
@@ -2985,6 +3016,8 @@ function render(focus = "") {
     app.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
 }
 function route() {
+  navigation++;
+  rotation?.leave();
   requestedMl = "120";
   approval = undefined;
   if (path() !== "organize") clearTransfer();
@@ -2997,12 +3030,13 @@ function route() {
   render("main");
   window.scrollTo(0, 0);
 }
-function go(p: string) {
-  history.pushState({ aura: true }, "", "/" + p);
+function go(p: string, wearId?: string) {
+  history.pushState(wearId ? { aura: true, wear: wearId } : { aura: true }, "", "/" + p);
+  if (wearId) studio?.resume();
   route();
 }
 window.onpopstate = () => {
-  studio.resume();
+  studio?.resume();
   edit = -1;
   route();
   const index = history.state?.scentLink;
@@ -3163,12 +3197,23 @@ app.onclick = (e) => {
   const action = el.dataset.do!;
   const [op, v] = action.split(":"),
     n = Number(v);
+  if (op === "reloadPage") {
+    location.reload();
+    return;
+  }
+  if (op.startsWith("week")) {
+    rotation?.action(op, n);
+    return;
+  }
   if (op === "wearStart") {
-    studio.start(v === "blind" ? trial?.ids ?? [] : kit.ids);
+    const ids = v === "blind" ? trial?.ids ?? [] : kit.ids;
+    // Change the URL, hide the discovery set and bind its random round ID
+    // in the click task, before loading any of the wear interface.
+    if (ids.length === 3) go("wear", wear.start(ids));
     return;
   }
   if (op.startsWith("wear")) {
-    studio.action(op, n);
+    studio?.action(op, n);
     return;
   }
   if (/^vol[A-Z]/.test(op)) {
@@ -3763,7 +3808,8 @@ app.onclick = (e) => {
       return;
     case "wipe":
       loadLibrary();
-      studio.reset();
+      wear.reset();
+      studio?.reset();
       packing = emptyPacking();
       packHistory = [];
       packPreview = undefined;
