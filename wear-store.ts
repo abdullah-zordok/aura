@@ -66,7 +66,7 @@ export function createWearStore({ path, render, t, btn, link }: UI) {
   }
   function reminder() {
     if (
-      ["wear", "wear/history", "rematch", "blind", "rotation"].includes(path())
+      ["wear", "wear/history", "rematch", "blind", "rotation", "scent-finder"].includes(path())
     )
       return "";
     if (!initialized) load(true);

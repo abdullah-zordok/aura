@@ -6194,3 +6194,25 @@ header nav a{font-weight:510}
 .wearForm fieldset {margin-top:8px}
 .wearForm legend {margin-bottom:4px}
 }
+/* Keep both bottle links distinct even where their artwork overlaps. */
+.gArt a {touch-action:manipulation}
+.gArt a:focus-visible {outline:2px solid white;outline-offset:3px}
+.gArt a .bottle {pointer-events:none}
+.sfLink {color:var(--green);border:1px solid currentColor;border-radius:3px;padding:6px 13px;font-weight:580}
+@media(max-width:740px) {
+  .atlasEntry {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .atlasEntry>* {margin:0;min-height:44px}
+  .atlasEntry .primary{min-height:46px}
+  .atlasEntry .under {border:1px solid var(--silver);border-radius:3px}
+  .gallery .gArt {height:clamp(183px,52vw,246px)}
+  .gArt a:first-of-type {left:4%;width:39%;top:10%}
+  .gArt a:last-of-type {width:50%;right:3%}
+  .gallery .gText .name {font-size:48px}
+  .gallery .gText p{margin-bottom:8px}
+  .gallery .tabs {gap:2px}
+  .gallery .tabs button {min-height:46px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .gArt a .bottle {transition:scale .16s ease}
+  .gArt a:active .bottle {scale:.96}
+}

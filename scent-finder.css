@@ -1,0 +1,333 @@
+#scentFinder {
+  max-width: 1240px;
+  margin: auto;
+}
+#scentFinder .sectionTitle {
+  margin-bottom: 22px;
+}
+.sfControls {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  background: #102b24;
+  color: white;
+}
+.sfBase,
+.sfArt {
+  background:
+    radial-gradient(ellipse at 35% 42%, var(--tone), transparent 68%),
+    linear-gradient(145deg, #183730, #08110e);
+}
+.sfBase {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 22px;
+}
+.sfBase label {
+  flex: 1;
+  min-width: 0;
+}
+.sfVessel {
+  width: 38%;
+  max-width: 155px;
+  aspect-ratio: 400/510;
+}
+.sfArt .bottle,
+.sfVessel .bottle {
+  filter: drop-shadow(7px 9px 6px #0008);
+}
+.sfControls select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  background: #f8fafb;
+  color: var(--ink);
+  font-weight: 500;
+  padding-inline: 10px;
+}
+.sfFilters {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  padding: 28px;
+}
+.sfFilters label {
+  flex: 1;
+  min-width: 145px;
+}
+.sfControls fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  flex: auto;
+}
+.sfControls legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 570;
+}
+.sfControls fieldset div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sfControls button {
+  display: grid;
+  gap: 0;
+  flex: auto;
+  align-content: center;
+  min-height: 62px;
+  padding: 5px 10px;
+  line-height: 1.45;
+}
+.sfControls button span {
+  font-size: 12px;
+  color: #b7dacb;
+}
+.sfControls button[aria-pressed="true"] {
+  background: #d4f5e7;
+  color: #092e20;
+}
+.sfControls button[aria-pressed="true"] span {
+  color: var(--green);
+}
+.sfBar,
+.sfSummary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sfBar {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--silver);
+}
+.sfBar .plain {
+  margin-inline-start: auto;
+}
+.sfBar span {
+  color: #3f534b;
+  font-size: 14px;
+}
+.sfSummary {
+  margin: 26px 0 18px;
+  justify-content: space-between;
+}
+.sfSummary h2,
+.sfSummary p,
+.sfDetail h3,
+.sfDetail p {
+  margin: 0;
+}
+#scentResults {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+#scentResults article {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  background: white;
+  border-bottom: 1px solid #b0c3be;
+}
+.sfArt {
+  display: flex;
+  position: relative;
+  border-radius: 1px;
+  min-height: 215px;
+  padding: 12px 7%;
+}
+.sfArt > span {
+  position: absolute;
+  inset: 7px auto auto 10px;
+  color: #e4f2ef;
+  font:
+    500 21px "Cormorant Garamond",
+    serif;
+}
+.sfArt > div {
+  position: absolute;
+  width: 85%;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 168px;
+  aspect-ratio: 400/510;
+}
+.sfDetail {
+  padding: 16px 20px 8px;
+}
+.sfDetail h3 {
+  font-size: 26px;
+  font-weight: 600;
+}
+:lang(en) .sfDetail h3 {
+  font:
+    500 36px/1.1 "Cormorant Garamond",
+    serif;
+}
+.sfDetail dl {
+  margin: 10px 0 2px;
+}
+.sfDetail dl div {
+  border-top: 1px solid #d4e1db;
+  display: flex;
+  gap: 5px;
+  padding-block: 5px;
+  font-size: 14px;
+  align-items: baseline;
+}
+.sfDetail dt {
+  min-width: 24%;
+  font-size: 13px;
+  color: #485852;
+}
+.sfDetail dd {
+  margin: 0;
+}
+.sfMatch dd,
+.sfDetail a {
+  color: var(--green);
+  font-weight: 650;
+}
+.sfDetail a {
+  margin: 0;
+}
+.sfEmpty {
+  grid-column: 1/-1;
+  padding: 24px;
+  text-align: center;
+  background: #e3f1eb;
+}
+.sfHint {
+  font-size: 14px;
+  margin-top: 22px;
+}
+@media (max-width: 1160px) {
+  .sfFilters {
+    display: grid;
+    gap: 10px;
+    padding: 18px;
+  }
+  .sfBase {
+    padding-inline: 12px;
+  }
+  .sfDetail {
+    padding: 12px;
+  }
+}
+@media (max-width: 940px) {
+  #scentResults {
+    grid-template-columns: 1fr;
+  }
+  .sfControls {
+    grid-template-columns: 1fr 1.2fr;
+  }
+  .sfBase {
+    flex-direction: column;
+    justify-content: center;
+  }
+  .sfBase label {
+    width: 100%;
+    flex: none;
+  }
+  .sfVessel {
+    width: 100px;
+  }
+  .sfDetail dl div {
+    font-size: 15px;
+  }
+}
+@media (max-width: 700px) {
+  #scentFinder .sectionTitle {
+    margin: 0 0 14px;
+    gap: 6px;
+  }
+  #scentFinder h1 {
+    margin: 0;
+  }
+  .sfControls {
+    display: block;
+  }
+  .sfBase {
+    flex-direction: row;
+    padding: 8px 14px;
+    gap: 20px;
+  }
+  .sfVessel {
+    width: 76px;
+  }
+  .sfBase label {
+    width: auto;
+    flex: 1;
+  }
+  .sfFilters {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .sfControls button {
+    font-size: 14px;
+    padding: 4px 6px;
+    min-height: 53px;
+  }
+  .sfFilters label {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .sfFilters select {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .sfBar {
+    padding: 12px 0;
+    gap: 6px;
+  }
+  .sfBar button,
+  .sfBar .primary {
+    font-size: 14px;
+    min-height: 44px;
+    padding: 7px 11px;
+  }
+  .sfBar span[role="status"] {
+    width: 100%;
+    order: 3;
+  }
+  .sfSummary {
+    gap: 4px;
+    margin: 18px 0 12px;
+  }
+  .sfSummary p,
+  .sfDetail p {
+    font-size: 14px;
+  }
+  #scentResults {
+    gap: 14px;
+  }
+  #scentResults article {
+    grid-template-columns: 31% 1fr;
+  }
+  .sfDetail {
+    padding: 12px 9px;
+  }
+  .sfDetail dl div {
+    font-size: 13px;
+  }
+  .sfDetail dt {
+    min-width: 44px;
+    font-size: 12px;
+  }
+  .sfDetail h3 {
+    font-size: 22px;
+  }
+  .sfArt {
+    padding: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sfArt:active .bottle {
+    transform: scale(0.96);
+  }
+}

@@ -1,5 +1,7 @@
+import {link, btn, choice, mark, opening, navigationBar} from "./opening.ts";
 import { createWearStore } from "./wear-store.ts";
 import type { UI, createStudio } from "./wear-ui.ts";
+import type { createFinder } from "./scent-finder-ui.ts";
 import type { createRotation } from "./rotation-ui.ts";
 import { mountCloud } from "./cloud/client.ts";
 import { reflection } from "./reflection.ts";
@@ -144,12 +146,6 @@ const ml = (v: number) => "<bdi>" + num(v) + t(" مل", " ml") + "</bdi>";
 const esc = (v: string) =>
   v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const name = (i: number) => '<bdi class="name">' + scents[i].id + "</bdi>";
-const link = (path: string, label: string, c = "") =>
-  `<a href="/${path}" class="${c}">${label}</a>`;
-const btn = (action: string, label: string, c = "", off = false) =>
-  `<button type="button" data-do="${action}" class="${c}" ${off ? "disabled" : ""}>${label}</button>`;
-const choice = (a: string, l: string, on: boolean) =>
-  `<button data-do="${a}" aria-pressed="${on}">${l}</button>`;
 const path = () => location.pathname.slice(1).replace(/\/$/, "");
 const product = (i: number) => "fragrance/" + scents[i].id.toLowerCase();
 const current = () => scents.findIndex((_, i) => path() === product(i));
@@ -157,12 +153,6 @@ const avoid = () =>
   t(
     "الاستبعاد حسب ذوقك فقط، ولا يضمن السلامة من الحساسية.",
     "Exclusions reflect taste only and do not guarantee allergy safety.",
-  );
-const find = () =>
-  link(
-    "finder",
-    t("اكتشف عطرك", "Find your scent") + " <span>↗</span>",
-    "primary",
   );
 const shop = () =>
   link("collection", t("تصفّح المجموعة", "Shop collection"), "under");
@@ -206,24 +196,10 @@ function layers(i: number) {
   return `<div class="layers"><div class="choices">${ns.map((v, j) => choice("layer:" + j, tr(labels[j]) + " · " + tr(notes[v]), layer === j)).join("")}</div><div class="detail texture${layer}">${plant(n)}<div><h3>${tr(notes[n])}</h3>${tr(descriptions[n])}${path() ? "<div>" + btn("related:" + n, t("عطور بهذه النوتة", "Find this note"), "plain") + "</div>" : ""}</div></div></div>`;
 }
 function home() {
-  const titles = [
-    t("ظلّ الغابة", "Forest shade"),
-    t("قلب أخضر", "A green heart"),
-    t("طبقات العطر", "Scent layers"),
-  ];
-  return `<section class="hero s${scene}"><div class="visual"><div class="flacon">${bottle(0)}</div>${scene ? plant(scene === 1 ? 1 : [0, 1, 2][layer]) : ""}</div>
- <div class="copy"><small>01 &nbsp; / &nbsp; EAU DE PARFUM</small><h1 lang="en">Sylve</h1><h2>${titles[scene]}</h2>
- ${scene === 2 ? layers(0) : `<p>${scene ? tr(descriptions[1]) : tr(scents[0].story)}</p><div class="actions">${find()}${link(product(0), t("تسوّق", "Shop") + " Sylve", "under")}</div>`}</div>
- <div class="stages">${[
-   ["الزجاج", "Glass"],
-   ["القلب", "Heart"],
-   ["المكوّنات", "Notes"],
- ]
-   .map((a, i) =>
-     choice("scene:" + i, "0" + (i + 1) + "　" + tr(a), scene === i),
-   )
-   .join("")}</div></section>
- <section class="band"><div><small>AURA / 3 × 2 ML</small><h2>${sampleTitle()}</h2><p>${t("جرّب ثلاثة عطور قبل اختيار زجاجتك.", "Try three fragrances before choosing your bottle.")}</p>${link("discovery", t("اختر العينات", "Choose samples"), "primary")} ${btn("duoNew", compareTitle(), "plain")}</div><div class="homeKit">${tray([1, 0, 3])}</div></section>`;
+  return opening(t, scene, layer, scene === 2 ? layers(0) : tr(descriptions[1])) + band();
+}
+function band(){
+  return ` <section class="band"><div><small>AURA / 3 × 2 ML</small><h2>${sampleTitle()}</h2><p>${t("جرّب ثلاثة عطور قبل اختيار زجاجتك.", "Try three fragrances before choosing your bottle.")}</p>${link("discovery", t("اختر العينات", "Choose samples"), "primary")} ${btn("duoNew", compareTitle(), "plain")}</div><div class="homeKit">${tray([1, 0, 3])}</div></section>`;
 }
 // The grid keeps its links, names and image aspect ratios even before the
 // detailed SVG artwork is needed. The family gallery is always drawn eagerly.
@@ -248,7 +224,7 @@ function drawAllCards() {
 window.addEventListener("beforeprint", drawAllCards);
 app.addEventListener("focusin", (event) => {
   if (!(event.target instanceof Element)) return;
-  const photo = event.target.closest(".catalogCard, [data-day]")?.querySelector<HTMLElement>("[data-art]");
+  const photo = event.target.closest(".catalogCard, [data-day], .sfArt")?.querySelector<HTMLElement>("[data-art]");
   if (photo) drawCard(photo);
 });
 
@@ -428,6 +404,14 @@ async function openStudio() {
   const mod = await import("./wear-ui.ts");
   return studio ??= mod.createStudio(ui, wear);
 }
+let finderPage: ReturnType<typeof createFinder> | undefined;
+async function openFinder() {
+  const mod = await import("./scent-finder-ui.ts");
+  return finderPage ??= mod.createFinder(ui);
+}
+const alternativesLink = (i?:number) =>
+  link(i===undefined ? "scent-finder" : "scent-finder?from="+scents[i].id.toLowerCase(),
+    t("بدائل العطور", "Scent finder"), "sfLink");
 async function openRotation() {
   const mod = await import("./rotation-ui.ts");
   return rotation ??= mod.createRotation(ui, () => ({fav, shelves, error: shelfStatus === "error" || !storage}));
@@ -792,7 +776,7 @@ function gallery(first: number) {
     i = group.includes(galleryPick) ? galleryPick : group[1],
     left = group.find((k) => k !== i)!,
     s = scents[i];
-  return `<div class="sectionTitle"><h1>${t("مجموعة العطور", "Collection")}</h1><div class="atlasEntry">${btn("geoStart:" + first, atlasTitle(), "primary")}${btn("duoFamily", compareTitle())} ${link("journal", bookTitle(), "under")}</div></div>
+  return `<div class="sectionTitle"><h1>${t("مجموعة العطور", "Collection")}</h1><div class="atlasEntry">${alternativesLink()}${btn("geoStart:" + first, atlasTitle(), "primary")}${btn("duoFamily", compareTitle())} ${link("journal", bookTitle(), "under")}</div></div>
  <div class="gallery" style="--tone:${s.color}"><div class="gArt">${plant(s.layers[0])}${link(product(left), bottle(left) + '<span class="sr">' + scents[left].id + "</span>")}${link(product(i), bottle(i) + '<span class="sr">' + s.id + "</span>")}</div>
  <div class="gText"><small>AURA　 /　 0${showcase + 1} — 06</small><h2>${name(i)}</h2><p>${tr(s.story)}</p>${link(product(i), t("استكشف العطر", "Explore scent"), "primary")}${btn("familyOnly", t("عرض العائلة", "View family"), "under plain")}${group.length > 2 ? `<div class="familyPicks">${group.map((k) => choice("galleryPick:" + k, shortName(k), k === i)).join("")}</div>` : ""}</div>
  <div class="tabs">${families.map((f, j) => choice("sceneFamily:" + j, tr(f), j === showcase)).join("")}</div></div>`;
@@ -1041,7 +1025,7 @@ function volumeAction(action: string, op: string, n: number) {
 function fragrance(i: number) {
   const s = scents[i];
   return `<div class="product"><div class="studio" style="--tone:${s.color}"><div class="flacon ${draft.size ? "big" : ""}">${bottle(i, draft.size, esc(draft.text), true)}</div></div><div><small>AURA / ${tr(families[scents[i].family])}</small><h1>${name(i)}</h1><p>${tr(s.story)}</p>
- ${s.sample ? "" : `<p>${t("العينة نافدة حاليًا. الزجاجة متاحة.", "Sample sold out. Full bottle available.")}</p>`}<div class="atlasAccess">${btn("geoStart:" + i, atlasTitle())}${btn("duoItem:" + i, compareTitle(), "under plain")}</div>${layers(i)}<h3>${t("السعة", "Size")}</h3><div class="choices">${s.sizes.map((v, j) => btn("size:" + j, ml(v.ml) + " · " + (v.available ? money(v.price) : t("نفد", "Sold out")), draft.size === j ? "selected" : "", !v.available)).join("")}</div>
+ ${s.sample ? "" : `<p>${t("العينة نافدة حاليًا. الزجاجة متاحة.", "Sample sold out. Full bottle available.")}</p>`}<div class="atlasAccess">${alternativesLink(i)}${btn("geoStart:" + i, atlasTitle())}${btn("duoItem:" + i, compareTitle(), "under plain")}</div>${layers(i)}<h3>${t("السعة", "Size")}</h3><div class="choices">${s.sizes.map((v, j) => btn("size:" + j, ml(v.ml) + " · " + (v.available ? money(v.price) : t("نفد", "Sold out")), draft.size === j ? "selected" : "", !v.available)).join("")}</div>
  ${edit < 0 ? btn("volStart", t("احسب الزجاجات حسب الكمية", "Choose bottles by volume") + " ↗", "volStart") : ""}
  <label for="gift">${t("نقش الإهداء (اختياري)", "Engraving (optional)")} +${money(3000)}</label>
  <input dir="auto" id="gift" autocomplete="off" value="${esc(draft.text)}" placeholder="${t("اكتب إهداءك هنا", "Your message")}"><output id="length">${num(letters(draft.text).length)} / ${num(14)}</output>
@@ -1493,14 +1477,6 @@ function order(mode: string) {
 }
 const weekLink = () => link("rotation", t("جدول الأسبوع", "Weekly rotation"), "under");
 const closetTitle = () => t("خزانة العطور", "Scent wardrobe");
-const mark = (variant: string) =>
-  `<img class="crest" src="/brand/${variant}.svg" alt="" width="36" height="36">`;
-const closetLink = () =>
-  link(
-    "wardrobe",
-    `<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45"><rect x="3" y="2" width="18" height="20" rx="2"/><path d="M3 17H21M6 17V10H11V17M7 10V7H10V10M14 17V8H18V17M15 8V5H17V8"/></svg><span>${t("خزانتي", "Wardrobe")}</span>`,
-    "closetLink",
-  );
 let shelves: Shelf[] = [],
   activeShelf = 0,
   editShelf: Shelf | undefined,
@@ -2960,12 +2936,15 @@ function render(focus = "") {
   // Keep private journals off the initial home, catalog and weekly planner paths.
   if (p === "rotation") {
     if (!shelvesLoaded) loadShelves();
-  } else if (p && p !== "collection") loadLibrary();
+  } else if (p && p !== "collection" && p !== "scent-finder") loadLibrary();
   const doc = document.documentElement;
   doc.lang = t("ar", "en");
   doc.dir = t("rtl", "ltr");
   if (i >= 0 && draft.ids[0] !== i) draft = fresh(i);
-  const page = p === "rotation" ? rotation?.view() ?? deferred(openRotation)
+  const ready = !p && !bag.length && app.dataset.opening === doc.lang;
+  delete app.dataset.opening;
+  const page = ready ? "" : p === "scent-finder" ? finderPage?.view() ?? deferred(openFinder)
+    : p === "rotation" ? rotation?.view() ?? deferred(openRotation)
     : ["wear","wear/history","rematch"].includes(p) ? studio?.view() ?? deferred(openStudio) : !p
     ? home()
     : i >= 0
@@ -3002,10 +2981,20 @@ function render(focus = "") {
                                     ? order(p)
                                     : "<h1>404</h1>" + shop();
   cardObserver?.disconnect();
-  app.innerHTML = `<header>${link("", mark("inverse") + "AURA", "logo")}<nav>${link("collection", t("العطور", "Collection"))}${link("finder", t("اكتشف عطرك", "Finder"))}${link("discovery", sampleTitle())}${link("gift", giftTitle())}</nav><div>${closetLink()}${btn("lang", t("EN", "عربي"), "plain")}${link("bag", `<svg width="20" height="23" viewBox="0 0 20 23" fill="none" stroke="currentColor"><path d="M2 7H18L19 22H1ZM6 9V5a4 4 0 0 1 8 0V9"/></svg> ${t("السلة", "Bag")} (${num(bag.reduce((v, l) => v + l.qty, 0))})`)} </div></header>
- <div id="alarm">${alarmBanner()}</div><a href="/wear/history" id="wearAlarm" aria-live="polite">${wear.reminder()}</a><main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main><footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
+  const alarms = ` <div id="alarm">${alarmBanner()}</div><a href="/wear/history" id="wearAlarm" aria-live="polite">${wear.reminder()}</a>`;
+  const footer = `<footer>${link("blind", blindTitle(), "under")}${t("جميع الأسماء والعينات والأسعار والطلبات تجريبية.", "All names, samples, prices and orders are fictional.")} ${storage ? "" : t("الحفظ المحلي غير متاح.", "Storage unavailable.")} ${receipt.length ? link("receipt", t("آخر إيصال", "Last receipt"), "under") : ""}${btn("wipe", t("إعادة ضبط التجربة", "Reset demo"), "plain")}</footer>`;
+  if (ready) {
+    // Retain the actual first bottle, focus and running entrance animation.
+    const main = app.querySelector("main")!;
+    main.insertAdjacentHTML("beforebegin", alarms);
+    main.insertAdjacentHTML("beforeend", band());
+    app.insertAdjacentHTML("beforeend", footer);
+  } else {
+    app.innerHTML = navigationBar(t,num(bag.reduce((v,l)=>v+l.qty,0))) + alarms +
+      `<main tabindex="-1" class="${p ? "inner" : ""}">${p ? back() : ""}${page}</main>` + footer;
+  }
   document.title = (app.querySelector("h1")?.textContent || "") + " | AURA";
-  if (p === "collection" || p === "rotation") {
+  if (p === "collection" || p === "rotation" || p === "scent-finder") {
     if (!cardObserver) drawAllCards();
     else app.querySelectorAll("[data-art]").forEach((photo) => cardObserver.observe(photo));
   }
@@ -3018,6 +3007,7 @@ function render(focus = "") {
 function route() {
   navigation++;
   rotation?.leave();
+  if(path() === "scent-finder") finderPage?.enter();
   requestedMl = "120";
   approval = undefined;
   if (path() !== "organize") clearTransfer();
@@ -3070,6 +3060,10 @@ app.addEventListener(
 );
 app.onchange = (e) => {
   const el = e.target as HTMLSelectElement;
+  if (el.dataset.sf) {
+    finderPage?.action(el.dataset.sf, Number(el.value));
+    return;
+  }
   if (el.dataset.cost !== undefined) {
     previousCost = undefined;
     costSide = Number(el.dataset.cost);
@@ -3174,7 +3168,7 @@ app.oninput = (e) => {
   app.querySelector("#cost")!.innerHTML = breakdown(draft);
   app.querySelector("#price")!.innerHTML = money(unit(draft));
 };
-const cardLinks = ".catalogCard a, .matchCard a";
+const cardLinks = ".catalogCard a, .matchCard a, .gArt a, #scentResults article a, .sfLink";
 app.onclick = (e) => {
   const el = (e.target as Element).closest<HTMLElement>("a,button");
   if (!el || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -3199,6 +3193,10 @@ app.onclick = (e) => {
     n = Number(v);
   if (op === "reloadPage") {
     location.reload();
+    return;
+  }
+  if (op.startsWith("sf")) {
+    finderPage?.action(op,n);
     return;
   }
   if (op.startsWith("week")) {
@@ -4047,6 +4045,9 @@ function loadHandoff() {
 loadHandoff();
 if (path() === "taste") initTaste();
 render();
+const pending = app.dataset.pending;
+delete app.dataset.pending;
+if(pending)app.querySelector<HTMLButtonElement>('[data-do="'+pending+'"]')?.click();
 mountCloud({
   capture: captureAura,
   restore(s: AuraState) {
