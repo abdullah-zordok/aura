@@ -2,7 +2,7 @@ import { createStudio } from "./wear-ui.ts";
 import { mountCloud } from "./cloud/client.ts";
 import { reflection } from "./reflection.ts";
 import { parseMl, limitMl, bundle, commitBundle } from "./volume.ts";
-import { giftFace, drawGift, fileName } from "./gift-image.ts";
+import { giftFace, fileName } from "./gift-image.ts";
 import {
   emptyPacking,
   refreshPacking,
@@ -1121,7 +1121,11 @@ function recipientView(focus = "guestFlip") {
     .querySelector<HTMLElement>('[data-do="' + focus + '"]')
     ?.focus({ preventScroll: true });
   modal.scrollTop = 0;
-  drawGift(canvas, f, guestEn)
+  const english = guestEn;
+  import("./gift-render.ts")
+    .then(({ drawGift }) => {
+      if (canvas.isConnected) return drawGift(canvas, f, english);
+    })
     .then(() => {
       if (!canvas.isConnected) return;
       canvas.dataset.ready = "true";

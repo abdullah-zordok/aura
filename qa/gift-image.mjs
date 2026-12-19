@@ -74,7 +74,7 @@ try {
     await click("preview");
     if (mode === "before") {
       await click("unbox");
-      console.log("buyer preview", await p.locator("dialog").innerText());
+      console.log("buyer preview", await p.locator("#app dialog[open]").innerText());
       await shot("before");
     } else {
       const ready = () => p.waitForSelector('canvas[data-ready="true"]');
@@ -87,7 +87,7 @@ try {
         else await el("guestStart").press("Enter");
         await ready();
         assert.doesNotMatch(
-          await p.locator("dialog").innerText(),
+          await p.locator("#app dialog[open]").innerText(),
           /SAR|Bag|ر.س|480/,
         );
       };
@@ -97,7 +97,7 @@ try {
         const dl = await pending.catch(async (e) => {
           console.log(
             issues,
-            await p.locator("dialog").innerText(),
+            await p.locator("#app dialog[open]").innerText(),
             await p.evaluate(
               () => document.querySelector("canvas").toDataURL().length,
             ),
