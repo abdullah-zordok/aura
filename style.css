@@ -5793,16 +5793,11 @@ header nav a{font-weight:510}
   .inner .quiz .choices button {min-width:130px}
 }
 @media(max-width:1000px){
-  body #labs-cloud{position:absolute;inset:23px auto auto 0}
-  header{padding-left:48px}
   .inner .blindRate h2{font-size:29px}
   .inner .duoText p{font-size:15px}
   .inner .notePath .pairNote{font-size:14px}
 }
 @media(max-width:740px){
-  body #labs-cloud{top:8px}
-  header{padding-left:5vw}
-  html[dir=ltr] header .logo,html[dir=rtl] header>div {margin-left:24px}
   header nav{gap:4px}
   header nav a {font-size:clamp(12px,3.42vw,15px)}
   .inner {padding-top:6px}

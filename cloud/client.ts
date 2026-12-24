@@ -24,7 +24,13 @@ export function mountCloud(options:CloudOptions){
  button:focus-visible{outline:3px solid #2581c9}
  #launch{border-radius:0 14px 14px 0;box-shadow:0 2px 10px #00203d1f;padding:9px 6px;opacity:.8}
  #launch:hover,#launch:focus{opacity:1}
- svg{display:block}
+ svg{display:block}#launch span{display:none}
+ /* Small screens have no free edge: sit in the page under the footer, clear of the header, the bag and sticky bars. */
+ @media(max-width:1000px){
+  :host{position:static;padding:0 5vw 22px}
+  #launch{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;border-radius:3px;opacity:1;box-shadow:none}
+  #launch span{display:inline}
+ }
  dialog{color:#152738;background:white;border:1px solid #ccd7dd;max-width:min(340px,80vw);width:100%;border-radius:20px;padding:20px;box-shadow:0 14px 60px #0018303d;font:14px/1.65 system-ui,sans-serif}
  dialog::backdrop{background:#07162175} h2{font-size:19px;margin:0}
  section{display:grid;gap:8px}section button:first-child{background:#145994;color:white}
@@ -34,8 +40,13 @@ export function mountCloud(options:CloudOptions){
  `
  const dialog=document.createElement('dialog')
  const launch=button('الحفظ السحابي','Cloud save',open)
- launch.id='launch';launch.setAttribute('aria-label',launch.textContent!);launch.title=launch.textContent!
+ launch.id='launch'
+ const label=document.createElement('span')
+ // The interface language can change after mounting.
+ const relabel=()=>{label.textContent=launch.title=tr('الحفظ السحابي','Cloud save');launch.setAttribute('aria-label',launch.title)}
+ new MutationObserver(relabel).observe(document.documentElement,{attributes:true,attributeFilter:['lang']})
  launch.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 18a5 5 0 1 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 1 1 0 9M12 21V11m-4 4 4-4 4 4"/></svg>'
+ launch.append(label);relabel()
  const title=document.createElement('h2'),note=document.createElement('p'),status=document.createElement('p'),actions=document.createElement('section'),footer=document.createElement('footer')
  status.setAttribute('role','status')
  dialog.append(title,note,status,actions,footer)
