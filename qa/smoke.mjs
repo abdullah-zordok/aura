@@ -513,11 +513,6 @@ try {
     await proof(
       width === 1440 ? "desktop" : width === 390 ? "mobile" : "blind-" + width,
     );
-    assert.equal(
-      await page.evaluate(() => localStorage.getItem("aura-blind-v1")),
-      null,
-    );
-    await click("storeTrial");
     const original = await page.evaluate(() =>
       localStorage.getItem("aura-blind-v1"),
     );
@@ -572,7 +567,8 @@ try {
     );
     await proof(width === 1440 ? "result" : "reveal-" + width);
     await click("winner:" + order.indexOf(4));
-    await click("storeTrial");
+    await click("keepWinner");
+    assert.match(await page.innerText(".kept"), /Brume/);
     await page.reload();
     await page.waitForSelector(".revealed");
     assert.equal(
@@ -588,7 +584,12 @@ try {
     await go("blind");
     await click("askErase");
     await click("eraseTrial");
+    assert.equal(await page.locator(".blind").count(), 1);
+    await click("askErase");
+    await click("eraseTrial");
     assert.equal(await page.locator(".blind").count(), 0);
+    await go("wardrobe");
+    assert.match(await page.innerText(".keptShelf"), /Brume/);
     await go("discovery");
     for (const i of [1, 4, 6]) await click("sample:" + i);
     await click("blindKit");
@@ -698,7 +699,6 @@ try {
       ),
     );
     await click("feel:1");
-    await click("storeTrial");
     await page.reload();
     await page.waitForSelector(".blindRate");
     assert.equal(await el("feel:1").getAttribute("aria-pressed"), "true");
@@ -758,7 +758,10 @@ try {
     }
     await click("advance");
     await click("advance");
+    await page.locator('.lineup button:has-text("Fenn")').click();
+    await click("keepWinner");
     await page.locator(".revealed a[href='/wardrobe']").click();
+    assert.match(await page.innerText(".keptShelf li"), /Fenn/);
     await click("shelfAdd:8");
     assert(
       await page.evaluate(
@@ -1110,7 +1113,7 @@ try {
     await click("advance");
     assert.equal(await el("tasteOpen").count(), 0);
     await click("advance");
-    await click("storeTrial");
+    await page.locator(".resultMore > summary").click();
     await click("tasteOpen");
     await click("tasteSource:2");
     assert.equal(await page.locator(".tasteField button").count(), 3);

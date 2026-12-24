@@ -31,6 +31,12 @@ Restoring writes the app preference and rating keys and uses a one-use session h
 
 من لوحة السحابة اختر الحفظ أو الاستعادة صراحةً. يحسب الخادم التكلفة والترشيحات من فهرس العطور وإجاباتك. لا تُرسل نصوص البطاقات أو النقش. يبقى مفتاح ترتيب العينات المجهولة في هذا المتصفح وتحتاج إليه عند استعادة اختبار لم يُكشف. تحفظ النسخة آخر طلب تجريبي فقط. تبقى الخزانة والتنسيقات المسماة وإعدادات عرض البصمة محلية.
 
+## Blind test
+
+`/blind` opens the sample picker when no test exists, otherwise the last open test. Every rating is written to `aura-blind-v1` as it is made, so a reload or a closed tab loses nothing, and other open tabs follow through the storage event. A deleted test stays deleted in every tab. Retesting a set shuffles the letters again and replaces its result. Before the reveal the page shows letters only. The letter order is kept in this browser and is not hidden from its developer tools. "Save my favourite" adds the winner to the same favourites the wardrobe lists. "Reset demo" also clears saved tests. After a build, `node qa/blind.mjs` checks this flow. Set `AURA_EVIDENCE` to an existing directory for screenshots.
+
+يُحفظ اختبار العطور تلقائيًا على هذا الجهاز مع كل تقييم، وتتابعه النوافذ المفتوحة. لا تظهر الأسماء قبل الكشف. زر «احفظ عطري المفضّل» يضيف العطر إلى المفضلة التي تعرضها خزانتي.
+
 Domain checks run with Node 24 via npm test, node --experimental-strip-types --test qa/domain-cloud.test.mjs and npm run build. Database and browser integration checks are separate.
 
 ## Guest workspace API

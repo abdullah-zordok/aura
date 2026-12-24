@@ -84,6 +84,8 @@ import {
   canCompare,
   parseTrials,
   saveTrial,
+  currentTrial,
+  syncTrials,
 } from "../blind.ts";
 test("blind order, stage locks and private storage", () => {
   const ids = [1, 3, 6],
@@ -115,6 +117,54 @@ test("blind order, stage locks and private storage", () => {
     );
   saveTrial(storage, x, true);
   assert.deepEqual(parseTrials(data), []);
+});
+test("Saved tests keep their order, reopen on the last one and load old copies", () => {
+  let data = null;
+  const storage = { getItem: () => data, setItem: (k, v) => (data = v) };
+  const a = startTrial([0, 1, 3]),
+    b = startTrial([4, 5, 6]);
+  saveTrial(storage, a);
+  saveTrial(storage, b);
+  a.entries[0][0] = [1, -1];
+  saveTrial(storage, a);
+  assert.deepEqual(parseTrials(data), [a, b]);
+  assert.equal(currentTrial(data), "0-1-3");
+  saveTrial(storage, a, true);
+  assert.equal(currentTrial(data), "4-5-6");
+  assert.deepEqual(parseTrials(data), [b]);
+  const old = JSON.stringify({ version: 1, books: [a, b] });
+  assert.deepEqual(parseTrials(old), [a, b]);
+  assert.equal(currentTrial(old), "");
+  assert.equal(currentTrial(null), "");
+});
+test("Two tabs converge: updates, deletions, retests and unsaved edits", () => {
+  const start = (ids) => startTrial(ids, () => 0);
+  const key = "0-1-3";
+  const local = start([0, 1, 3]);
+  const tab = new Map([[key, local]]);
+  const rated = structuredClone(local);
+  for (const row of rated.entries) row[0] = [1, 2];
+  syncTrials(tab, [rated], new Set());
+  assert.equal(tab.get(key), local);
+  assert.deepEqual(local, rated);
+  // A saved test missing from storage was deleted in the other tab.
+  const other = start([4, 5, 6]);
+  syncTrials(tab, [other], new Set());
+  assert.deepEqual([...tab.keys()], ["4-5-6"]);
+  // An edit that could not be written survives, but never reopens a reveal.
+  const draft = start([0, 1, 3]),
+    unsaved = new Set([key]);
+  tab.set(key, draft);
+  syncTrials(tab, [other], unsaved);
+  assert.equal(tab.get(key), draft);
+  syncTrials(tab, [other, { ...rated, stage: 2 }], unsaved);
+  assert.equal(tab.get(key).stage, 2);
+  assert(!unsaved.size);
+  // A retest has a new letter order and starts empty.
+  const again = startTrial([0, 1, 3], () => 0.99);
+  assert.notDeepEqual(again.ids, draft.ids);
+  syncTrials(tab, [other, again], new Set());
+  assert.deepEqual(tab.get(key), again);
 });
 
 import {

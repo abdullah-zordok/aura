@@ -59,6 +59,8 @@ import {
   parseTrials,
   trialKey,
   saveTrial,
+  currentTrial,
+  syncTrials,
 } from "./blind.ts";
 import {
   bookKey,
@@ -257,8 +259,11 @@ const sessions = new Map<string, Trial>();
 const changed = new Set<string>();
 let trial: Trial | undefined,
   trialError = false,
-  trialSaved = false,
+  trialNotice = "",
   confirmErase = false,
+  confirmRestart = false,
+  choosing = false,
+  resultOpen = false,
   blindSize = 0;
 let alarm: { key: string; due: number } | undefined;
 let timer: number | undefined;
@@ -266,25 +271,66 @@ const abc = ["A", "B", "C"];
 const blindTitle = () => t("اختبار العطور دون أسماء", "Blind scent test");
 function restoreTrials() {
   try {
-    for (const x of parseTrials(localStorage.getItem(trialKey)))
-      if (!sessions.has(bookKey(x.ids))) sessions.set(bookKey(x.ids), x);
-    trialError = false;
+    const raw = localStorage.getItem(trialKey);
+    syncTrials(sessions, parseTrials(raw), changed);
+    trial ??= sessions.get(currentTrial(raw));
+    trialError = changed.size > 0;
   } catch {
     trialError = true;
   }
-  trial ??= sessions.values().next().value;
+  const open = trial && sessions.get(bookKey(trial.ids));
+  if (open !== trial && reflecting === trial) reflecting = undefined;
+  trial = open ?? sessions.values().next().value;
+}
+// Every change is written at once, so a reload or a closed tab loses nothing.
+function keepTrial(x: Trial) {
+  const key = bookKey(x.ids);
+  try {
+    saveTrial(localStorage, x);
+    changed.delete(key);
+    trialError = changed.size > 0;
+  } catch {
+    changed.add(key);
+    trialError = true;
+  }
+}
+// Another tab may have rated, revealed, restarted or deleted this test. Show
+// that state first instead of applying a click made on an outdated screen.
+function trialMoved() {
+  const before = JSON.stringify(trial),
+    key = trial && bookKey(trial.ids);
+  restoreTrials();
+  if (JSON.stringify(trial) === before) return false;
+  confirmErase = confirmRestart = false;
+  trialNotice =
+    key && !sessions.has(key)
+      ? t("حُذف هذا الاختبار في نافذة أخرى.", "This test was deleted in another tab.")
+      : t("حُدّث الاختبار من نافذة أخرى.", "This test was updated in another tab.");
+  return true;
+}
+function newTrial(ids: number[]) {
+  const x = startTrial(ids);
+  sessions.set(bookKey(ids), x);
+  // Register the round now. A set tested twice must never reuse the locked
+  // identifier of its earlier round after a reload.
+  const token = crypto.randomUUID?.();
+  if (token) {
+    newTrialTokens.set(x, token);
+    try {
+      localStorage.setItem(vaultKey, JSON.stringify({ ...codes(), [token]: x.ids }));
+    } catch {
+      /* Cloud saves register it again. */
+    }
+  }
+  return x;
 }
 function begin(ids: number[]) {
   reflecting = undefined;
-  const k = bookKey(ids);
-  if (!sessions.has(k)) {
-    sessions.set(k, startTrial(ids));
-    if (crypto.randomUUID)
-      newTrialTokens.set(sessions.get(k)!, crypto.randomUUID());
-    changed.add(k);
-  }
-  trial = sessions.get(k);
-  confirmErase = trialSaved = false;
+  restoreTrials();
+  trial = sessions.get(bookKey(ids)) ?? newTrial(ids);
+  keepTrial(trial);
+  confirmErase = confirmRestart = choosing = resultOpen = false;
+  trialNotice = "";
   blindSize = 0;
   go("blind");
 }
@@ -431,15 +477,12 @@ function deferred(open: () => Promise<unknown>) {
 function blind() {
   const x = trial;
   const warning = trialError
-    ? `<p role="alert">${t("تعذّر الوصول إلى الحفظ. مسودتك ما زالت هنا.", "Storage unavailable. Your draft is still here.")} ${btn("retryTrial", t("إعادة المحاولة", "Retry"))}</p>`
+    ? `<p role="alert">${t("تعذّر الحفظ على هذا الجهاز. لا تُحدّث الصفحة حتى لا تفقد تقييمك.", "Could not save on this device. Do not reload or you may lose your ratings.")} ${btn("retryTrial", t("إعادة المحاولة", "Retry"))}</p>`
     : "";
-  const title = `<div class="sectionTitle"><h1>${blindTitle()}</h1>${link("discovery", sampleTitle(), "under")}</div>${wear.entry("blind",!!x)}`;
-  if (!x)
-    return (
-      title +
-      warning +
-      `<p>${t("اختر ثلاث عينات، ثم ابدأ من العلبة أو من إيصالها.", "Pick three samples and start from the set or its receipt.")}</p>${link("discovery", t("اختيار العينات", "Select samples"), "primary")}`
-    );
+  const moved = trialNotice ? `<p class="trialNotice" role="status">${trialNotice}</p>` : "";
+  const heading = `<div class="sectionTitle"><h1>${blindTitle()}</h1>${link("discovery", sampleTitle(), "under")}</div>`;
+  if (!x || choosing) return heading + moved + warning + blindPicker(!!x);
+  const title = heading + moved + (x.stage === 2 ? "" : wear.entry("blind", true));
   const { stage, cursor, time, pick } = x;
   const k = bookKey(x.ids),
     pair = x.entries[cursor][time];
@@ -492,7 +535,6 @@ function blind() {
     matrix +
     `<div><p>${t("بعد الكشف ستظهر الأسماء وتُقفل التقييمات.", "Reveal shows the names and locks your ratings.")}</p><div class="choices">${btn("advance", t("اكشف العطور", "Reveal scents"), "primary")}${btn("revise", t("تعديل التقييم", "Edit ratings"), "plain")}</div></div>`;
   const reveal = () => {
-    const s = pick < 0 ? null : scents[x.ids[pick]];
     return `<div class="revealed"><div class="trialHeading"><h2>${t("أيّها تفضّل؟", "Which is your favourite?")}</h2><span class="trialCount">${tr(times[time])}</span></div><div class="lineup" dir="ltr">${x.ids
       .map((id, j) => {
         const [m, r] = x.entries[j][time];
@@ -503,9 +545,9 @@ function blind() {
         );
       })
       .join("")}</div>
- ${s ? `<div class="choices">${s.sizes.map((sku, j) => btn("blindSize:" + j, ml(sku.ml) + " · " + (sku.available ? money(sku.price) : t("نفد", "Sold out")), blindSize === j ? "selected" : "", !sku.available)).join("")}${btn("toBottle", t("اختر زجاجة ", "Choose ") + s.id, "primary")}</div>` : ""}
- <div class="revealOptions">${btn("crossOpen", t("قارن بالمفكرة", "Compare with journal"), "primary")}${tasteEntry()}</div>
- ${link("wardrobe", t("أضف من النتائج إلى خزانتي", "Add revealed scents to wardrobe"), "under")} <details><summary>${t("راجع انطباعاتك", "Review impressions")}</summary>${matrix}</details></div>`;
+ ${favouritePanel(pick < 0 ? -1 : x.ids[pick])}
+ <details class="resultMore" ${resultOpen ? "open" : ""}><summary>${t("تفاصيل النتيجة وأدوات أخرى", "Result details and more tools")}</summary>${matrix}
+ <div class="revealOptions">${btn("crossOpen", t("قارن بالمفكرة", "Compare with journal"))}${tasteEntry()}</div>${wear.entry("blind", true)}</details></div>`;
   };
   const others = Array.from(sessions.values());
   return (
@@ -514,13 +556,45 @@ function blind() {
     `<span class="${j === stage ? "here" : j < stage ? "passed" : ""}" ${j === stage ? 'aria-current="step"' : ""}><b>${j < stage ? "✓" : num(j+1)}</b>${tr(v)}</span>`
   ).join("")}</div>
  ${stage === 2 ? (reflecting === x ? pairedView(x) : reveal()) : `<div class="trialGrid">${scene}${stage === 0 ? rating : "<div>" + review + "</div>"}</div>`}
- <div class="blindFoot"><div>${btn("storeTrial", t("حفظ للاستئناف", "Save to resume"), "primary")}
- <span role="status">${trialSaved ? t("تم الحفظ", "Saved") : changed.has(k) ? t("مسودة مؤقتة", "Temporary draft") : t("محفوظ على الجهاز", "Saved locally")}</span>
- <p>${t("يُحفظ ترتيب العينات والتقييم فقط. احفظ قبل تحديث الصفحة.", "Only sample order and ratings are stored. Save before reloading.")}</p>${warning}</div>
+ <div class="blindFoot"><div><span role="status">${changed.has(k) ? t("لم يُحفظ بعد", "Not saved yet") : t("✓ يُحفظ تلقائيًا على هذا الجهاز", "✓ Saved automatically on this device")}</span>
+ <p>${stage === 2 ? t("ستجد هذه النتيجة هنا عند عودتك.", "This result will be here when you return.") : t("أغلق الصفحة وأكمل لاحقًا من المكان نفسه.", "Close the page and continue later from the same step.")}</p>${warning}</div>
  ${stage !== 2 ? `<div>${alarm ? btn("stopAlarm", t("إلغاء التذكير", "Cancel reminder")) : btn("remind:1", t("بعد دقيقة", "In 1 minute")) + " " + btn("remind:60", t("بعد ساعة", "In 1 hour"))}<p>${t("تذكير داخل التطبيق حتى تحديث الصفحة", "In-app reminder until reload")}${alarm ? " · " + new Date(alarm.due).toLocaleTimeString(en ? "en" : "ar", { hour: "2-digit", minute: "2-digit" }) : ""}</p></div>` : ""}</div>
  ${others.length > 1 ? '<div class="choices">' + others.map((v, j) => choice("session:" + j, t("مجموعة ", "Set ") + num(j + 1) + (changed.has(bookKey(v.ids)) ? " •" : ""), v === x)).join("") + "</div>" : ""}
- ${confirmErase ? btn("eraseTrial", t("تأكيد حذف التقييم", "Confirm deletion")) + btn("cancelErase", t("إلغاء", "Cancel")) : btn("askErase", t("حذف التجربة", "Delete scent test"), "plain")}</section>`
+ <div class="trialTools">${
+   confirmErase
+     ? `<span>${t("يُحذف التقييم ولا يمكن استرجاعه.", "The ratings are deleted for good.")}</span>` + btn("eraseTrial", t("تأكيد حذف التقييم", "Confirm deletion")) + btn("cancelErase", t("إلغاء", "Cancel"), "plain")
+     : confirmRestart
+       ? `<span>${t("تُحذف نتيجة هذه المجموعة وتُخلط الرموز من جديد. تبقى خزانتك كما هي.", "This set’s result is deleted and its codes are shuffled again. Your wardrobe stays as it is.")}</span>` + btn("restartTrial", t("تأكيد إعادة الاختبار", "Confirm retest")) + btn("cancelErase", t("إلغاء", "Cancel"), "plain")
+       : btn("chooseTrial", t("اختبار بعينات أخرى", "Test other samples"), "plain") + (stage === 2 ? btn("askRestart", t("أعد اختبار المجموعة نفسها", "Retest this set"), "plain") : "") + btn("askErase", t("حذف التجربة", "Delete scent test"), "plain")
+ }</div>
+ <details class="shopFlow"><summary>${shopTitle()}</summary>${shopFlow()}</details></section>`
   );
+}
+// One action keeps the winner, in the same favourites the wardrobe reads.
+function favouritePanel(id: number) {
+  if (id < 0)
+    return `<div class="keepPanel"><p>${t("اضغط الزجاجة التي أعجبتك أكثر، ثم احفظها.", "Tap the bottle you liked most, then save it.")}</p>${btn("keepWinner", "♡ " + t("احفظ عطري المفضّل", "Save my favourite"), "primary", true)}</div>`;
+  const s = scents[id];
+  const buy = `<div class="keepBuy"><h3>${t("اشترِ الزجاجة", "Buy the bottle")}</h3><div class="choices">${s.sizes.map((sku, j) => btn("blindSize:" + j, ml(sku.ml) + " · " + (sku.available ? money(sku.price) : t("نفد", "Sold out")), blindSize === j ? "selected" : "", !sku.available)).join("")}${btn("toBottle", t("اختر زجاجة ", "Choose ") + s.id)}</div></div>`;
+  if (!fav.includes(id))
+    return `<div class="keepPanel">${btn("keepWinner", "<span>♡ " + t("احفظ ", "Save ") + name(id) + t(" كعطري المفضّل", " as my favourite") + "</span>", "primary")}<p>${t("ستجده في خزانتي.", "You will find it in your wardrobe.")}</p></div>${buy}`;
+  return `<div class="keepPanel kept" tabindex="-1"><span class="keptArt" style="--tone:${s.color}">${bottle(id)}</span><div><strong>${storage ? "♥ " + name(id) + t(" محفوظ في خزانتك", " is saved in your wardrobe") : name(id) + t(" مفضّلك مؤقتًا. تعذّر الحفظ على هذا الجهاز.", " is kept for now only. This device blocked saving.")}</strong>
+ <div class="choices">${link("wardrobe", t("افتح خزانتي", "Open my wardrobe"), "under")}${btn("dropWinner", t("إزالة من المفضلة", "Remove from favourites"), "plain")}</div></div></div>${buy}`;
+}
+const shopTitle = () => t("كيف يعمل الاختبار في متجر حقيقي؟", "How would a real shop run this?");
+const shopFlow = () => `<ol>${[
+  t("يختار العميل ثلاث عينات، ويرسلها المتجر في قوارير متطابقة عليها الرموز A وB وC فقط، دون أسماء.", "The customer picks three samples. The shop sends them in identical vials marked only A, B and C, with no names."),
+  t("يشمّ العميل كل قارورة ويسجّل رأيه هنا تحت رمزها.", "They smell each vial and rate it here under its code."),
+  t("يحتفظ المتجر بقائمة الرموز، ولا تظهر الأسماء إلا بعد التقييم.", "The shop keeps the code list. Names appear only after the ratings are in."),
+].map((v) => `<li>${v}</li>`).join("")}</ol><p>${t("هذا عرض تجريبي: لا نشحن عينات، والرموز توزَّع عشوائيًا على جهازك.", "This is a demo: nothing ships, and codes are assigned at random on your device.")}</p>`;
+function blindPicker(resumable: boolean) {
+  const ids = kit.ids,
+    left = 3 - ids.length,
+    known = !left && sessions.has(bookKey(ids));
+  return `<div class="blindStart"><section class="shopFlow"><h2>${shopTitle()}</h2>${shopFlow()}</section>
+ <div class="product discovery"><div class="studio stage">${tray(ids, true)}<div class="hint">${trayHint()}</div></div>
+ <div><h2 tabindex="-1">${t("اختر ثلاث عينات", "Choose three samples")}</h2>${samplePicker()}
+ <div class="startBar"><span role="status">${left ? t("المتبقي ", "Left to pick ") + num(left) : known ? t("بدأت اختبار هذه المجموعة. استبدل قارورة لاختبار جديد.", "You already have a test for this set. Swap a vial for a new one.") : t("العينات جاهزة", "Samples ready")}</span>${btn("blindKit", known ? t("افتح اختبارها", "Open its test") : t("ابدأ الاختبار", "Start the blind test"), "primary", left > 0)}${resumable ? btn("keepTesting", t("العودة لاختبارك", "Back to your test"), "plain") : ""}</div></div></div></div>`;
 }
 const journalKey = "aura-tasting-v1";
 let books: Book[] = [],
@@ -1180,12 +1254,11 @@ function personalize(i: Item, disabled = false) {
  }
  <div id="cost">${breakdown(i)}</div></div>${purchase(i, disabled)}<dialog aria-labelledby="preview-title"></dialog>`;
 }
-function discovery() {
+const trayHint = () =>
+  swap >= 0 ? t("اختر البديل من القائمة", "Choose a replacement below") : kit.ids.length ? t("اضغط قارورة لاستبدالها", "Select a vial to replace it") : t("اختر عينتك الأولى", "Pick your first sample");
+function samplePicker() {
   const ids = kit.ids;
-  return `${phaseUndo && canRestoreSet() ? `<div class="phaseUndo" role="status">${tr(times[phaseUndo.time])} · ${kit.ids.map(shortName).join(" · ")}${btn("tasteRestore", t("تراجع عن النقل", "Undo transfer"))}</div>` : ""}<div class="product discovery"><div class="studio stage">${tray(ids, true)}
- <div class="hint">${swap >= 0 ? t("اختر البديل من القائمة", "Choose a replacement below") : ids.length ? t("اضغط قارورة لاستبدالها", "Select a vial to replace it") : t("اختر عينتك الأولى", "Pick your first sample")}</div></div>
- <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1>${wear.entry("kit",ids.length===3)}<p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
- ${allowed ? `<p>${t("حسب استبعاداتك", "Filtered by your exclusions")} · ${avoid()}</p>${allowed.length < 3 ? t("لا تكفي العطور المتاحة. ", "Too few scents available. ") + link("finder", t("تعديل الاختيارات", "Edit choices"), "under") : ""}` : ""}
+  return `${allowed ? `<p>${t("حسب استبعاداتك", "Filtered by your exclusions")} · ${avoid()}</p>${allowed.length < 3 ? t("لا تكفي العطور المتاحة. ", "Too few scents available. ") + link("finder", t("تعديل الاختيارات", "Edit choices"), "under") : ""}` : ""}
  <div class="sampleHead">${swap >= 0
     ? `<span>${t("اختر بديلًا لعطر ", "Replace ")}${shortName(ids[swap])}</span>` + btn("cancel", t("إلغاء الاستبدال", "Cancel exchange"), "plain")
     : ids.length === 3 ? t("اكتملت العلبة · اختر قارورة لاستبدالها", "Set complete · Select a vial to exchange")
@@ -1202,7 +1275,14 @@ function discovery() {
    })
    .join(
      "",
-   )}</div>${ids.length === 3 ? btn("blindKit", blindTitle(), "under plain") : ""}${personalize(kit, ids.length !== 3)}</div></div>`;
+   )}</div>`;
+}
+function discovery() {
+  const ids = kit.ids;
+  return `${phaseUndo && canRestoreSet() ? `<div class="phaseUndo" role="status">${tr(times[phaseUndo.time])} · ${kit.ids.map(shortName).join(" · ")}${btn("tasteRestore", t("تراجع عن النقل", "Undo transfer"))}</div>` : ""}<div class="product discovery"><div class="studio stage">${tray(ids, true)}
+ <div class="hint">${trayHint()}</div></div>
+ <div><small>AURA / DISCOVERY</small><h1>${sampleTitle()}</h1>${wear.entry("kit",ids.length===3)}<p>${t("ثلاث عينات مختلفة", "Three distinct samples")} · ${num(3)} × ${ml(2)}${ids.length === 3 || kit.wrap ? "" : " · " + money(9000)}</p>
+ ${samplePicker()}${ids.length === 3 ? `<div class="kitTest">${btn("blindKit", t("ابدأ اختبارها دون أسماء", "Test them blind"))}<p>${t("قيّم العينات برموزها قبل أن تعرف أسماءها.", "Rate the samples by code before you see the names.")}</p></div>` : ""}${personalize(kit, ids.length !== 3)}</div></div>`;
 }
 const organizeTitle = () => t("رتّب زجاجاتك", "Organise bottles");
 let privateReceipt = false,
@@ -1703,6 +1783,17 @@ function packAction(op: string, n: number, action: string) {
     .querySelector(focus)
     ?.scrollIntoView({ block: focus.startsWith(".") ? "start" : "nearest" });
 }
+function favouriteShelf() {
+  if (!fav.length) return "";
+  const winners = new Set(
+    [...sessions.values()].filter((x) => x.stage === 2 && x.pick >= 0).map((x) => x.ids[x.pick]),
+  );
+  // The scents chosen blind come first: they are what the visitor came back for.
+  const ids = fav.toSorted((a, b) => Number(winners.has(b)) - Number(winners.has(a)));
+  return `<section class="keptShelf"><h2>${t("عطوري المفضّلة", "My favourites")}</h2><ul>${ids
+    .map((i) => `<li>${link(product(i), `<span class="keptArt" style="--tone:${scents[i].color}">${bottle(i)}</span>${name(i)}`)}<small>${winners.has(i) ? t("اخترته دون أن تعرف اسمه", "Your blind test pick") : tr(families[scents[i].family])}</small>${btn("fav:" + i, t("إزالة", "Remove") + `<span class="sr"> · ${shortName(i)}</span>`, "plain")}</li>`)
+    .join("")}</ul></section>`;
+}
 function wardrobe() {
   const shelf = shelves[activeShelf];
   const title = `<div class="sectionTitle closetTitle"><h1>${mark("mark")}${closetTitle()}</h1>${editShelf ? "" : `<div class="closetActions">${weekLink()}${btn("packOpen", packTitle(), "primary")}${btn("mixShelf", pairTitle())}</div>`}${!editShelf && shelves.length < 4 ? btn("shelfNew", t("+ رف جديد", "+ New shelf"), "primary") : ""}</div>`;
@@ -1719,9 +1810,11 @@ function wardrobe() {
           ? t("تغييرات غير محفوظة", "Unsaved changes")
           : "";
   const actions = `<div class="shelfBar">${purchases(receipt).length ? btn("receiveStart", t("زجاجات الإيصال", "Receipt bottles")) : ""}${btn("shelfSave", t("حفظ على الجهاز", "Save on device"), "primary", !shelves.length && !historyStack.length && !shelfStatus)}${btn("shelfUndo", t("تراجع", "Undo"), "", !historyStack.length)}<span role="status">${status}</span></div>`;
+  const kept = favouriteShelf();
   if (!shelf)
     return (
       title +
+      kept +
       `<div class="emptyCloset">${mark("inverse")}<h2>${t("لكل مناسبة رفّها", "A shelf for every occasion")}</h2><p>${t("رتّب عطورك المفضّلة ونتائج العيّنات المكشوفة. أنشئ رفًا لكل مناسبة واختر الشدة التي تفضّلها.", "Organise favourites and revealed samples. Create one shelf per occasion and select an intensity.")}</p></div>` +
       actions
     );
@@ -1763,6 +1856,7 @@ function wardrobe() {
       );
   return (
     title +
+    kept +
     `<div class="shelfBar">${shelves.map((v, j) => choice("shelfSwitch:" + j, occasion(v.occasion), activeShelf === j)).join("")}${btn("shelfEdit", t("تعديل الرف", "Edit shelf"), "plain")}</div>
  <div class="wardGrid">${visual}<aside>${reason}${excluded.length ? "<p>" + t("المستبعدات · ", "Excluded · ") + excluded.map((n) => tr(notes[n])).join(" · ") + "</p>" : ""}</aside></div>
  ${actions}
@@ -2911,6 +3005,10 @@ function route() {
     compareTime = -1;
   }
   if (path() !== "discovery") phaseUndo = undefined;
+  if (path() !== "blind") {
+    choosing = false;
+    trialNotice = "";
+  }
   if (current() < 0 && path() !== "discovery") edit = -1;
   render("main");
   window.scrollTo(0, 0);
@@ -2920,6 +3018,28 @@ function go(p: string, wearId?: string) {
   if (wearId) studio?.resume();
   route();
 }
+// Favourites and blind tests are shared by every open tab of this browser.
+function refreshShared() {
+  const before = fav.join();
+  try {
+    const x = JSON.parse(localStorage.getItem("aura-v1") || "null");
+    if (!x || (x.version === 1 && valid(x.fav, scents.length))) fav = x ? x.fav : [];
+  } catch {
+    /* Keep the open list. */
+  }
+  const moved = libraryLoaded && trialMoved();
+  if (!moved && fav.join() === before) return;
+  if (path() !== "blind" && (path() !== "wardrobe" || editShelf)) return;
+  const active = document.activeElement?.getAttribute("data-do");
+  render(active ? `[data-do="${active}"]` : "");
+  if (moved) announce(trialNotice);
+}
+window.addEventListener("storage", (e) => {
+  if (e.key === null || e.key === trialKey || e.key === "aura-v1") refreshShared();
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) refreshShared();
+});
 window.onpopstate = () => {
   studio?.resume();
   edit = -1;
@@ -2948,8 +3068,9 @@ app.onsubmit = (e) => {
 app.addEventListener(
   "toggle",
   (e) => {
-    if (e.target instanceof HTMLDetailsElement && e.target.closest(".mixIdeas"))
-      mixOpen = e.target.open;
+    if (!(e.target instanceof HTMLDetailsElement)) return;
+    if (e.target.closest(".mixIdeas")) mixOpen = e.target.open;
+    if (e.target.matches(".resultMore")) resultOpen = e.target.open;
   },
   true,
 );
@@ -3061,6 +3182,10 @@ app.oninput = (e) => {
   app.querySelector("#cost")!.innerHTML = breakdown(draft);
   app.querySelector("#price")!.innerHTML = money(unit(draft));
 };
+const trialOps = new Set(
+  ("phase code score feel nextVial advance revise winner blindSize toBottle " +
+    "askErase eraseTrial askRestart restartTrial keepWinner dropWinner").split(" "),
+);
 const cardLinks = ".catalogCard a, .matchCard a, .gArt a, #scentResults article a, .sfLink";
 app.onclick = (e) => {
   const el = (e.target as Element).closest<HTMLElement>("a,button");
@@ -3172,6 +3297,11 @@ app.onclick = (e) => {
     }
     return;
   }
+  if (trialOps.has(op) && trialMoved()) {
+    render("main");
+    announce(trialNotice);
+    return;
+  }
   switch (op) {
     case "blindKit":
       begin(kit.ids);
@@ -3194,42 +3324,84 @@ app.onclick = (e) => {
     case "returnTrial": {
       const x = sessions.get(alarm!.key);
       schedule(0);
-      if (x) begin(x.ids);
+      if (!x) break;
+      begin(x.ids);
       return;
     }
     case "retryTrial":
       restoreTrials();
+      for (const x of [...sessions.values()])
+        if (changed.has(bookKey(x.ids))) keepTrial(x);
+      if (trial) keepTrial(trial);
       break;
-    case "storeTrial":
+    case "chooseTrial":
+      choosing = true;
+      trialNotice = "";
+      route();
+      return;
+    case "keepTesting":
+      choosing = false;
+      route();
+      return;
     case "eraseTrial": {
       const x = trial!,
-        del = op === "eraseTrial",
         key = bookKey(x.ids);
       try {
-        saveTrial(localStorage, x, del);
+        saveTrial(localStorage, x, true);
         changed.delete(key);
-        trialSaved = !del;
-        trialError = false;
-        if (del) {
-          if (alarm?.key === key) schedule(0);
-          reflecting = undefined;
-          sessions.delete(key);
-          trial = sessions.values().next().value;
-          blindSize = 0;
-        }
+        if (alarm?.key === key) schedule(0);
+        reflecting = undefined;
+        sessions.delete(key);
+        trial = sessions.values().next().value;
+        blindSize = 0;
+        resultOpen = trialError = false;
+        trialNotice = t("حُذف الاختبار.", "Test deleted.");
       } catch {
         trialError = true;
-        trialSaved = false;
       }
       confirmErase = false;
-      break;
+      save();
+      route();
+      return;
+    }
+    case "restartTrial": {
+      const x = trial!;
+      if (x.stage !== 2) break;
+      confirmRestart = false;
+      reflecting = undefined;
+      resultOpen = false;
+      blindSize = 0;
+      trial = newTrial(x.ids.toSorted((a, b) => a - b));
+      keepTrial(trial);
+      route();
+      return;
     }
     case "askErase":
       confirmErase = true;
       break;
-    case "cancelErase":
-      confirmErase = false;
+    case "askRestart":
+      confirmRestart = true;
       break;
+    case "cancelErase":
+      confirmErase = confirmRestart = false;
+      break;
+    case "keepWinner":
+    case "dropWinner": {
+      const id = trial!.ids[trial!.pick];
+      if (trial!.stage !== 2 || id === undefined) break;
+      if (fav.includes(id) !== (op === "keepWinner")) toggle(fav, id);
+      save();
+      render(op === "keepWinner" ? ".kept" : '[data-do="keepWinner"]');
+      announce(
+        shortName(id) + " · " +
+          (op === "keepWinner"
+            ? storage
+              ? t("محفوظ في خزانتك", "Saved in your wardrobe")
+              : t("تعذّر الحفظ على هذا الجهاز", "This device blocked saving")
+            : t("أُزيل من المفضلة", "Removed from saved scents")),
+      );
+      return;
+    }
     case "blindSize":
       blindSize = n;
       break;
@@ -3249,6 +3421,8 @@ app.onclick = (e) => {
     case "revise":
     case "winner": {
       const x = trial!;
+      // The names are out or the ratings are closed: ignore late rating clicks.
+      if (x.stage !== (op === "revise" ? 1 : op === "winner" ? 2 : op === "advance" ? x.stage : 0)) return;
       if (op === "phase") x.time = n;
       if (op === "code") x.cursor = n;
       if (op === "feel" || op === "score") {
@@ -3270,8 +3444,9 @@ app.onclick = (e) => {
         x.pick = n;
         blindSize = 0;
       }
-      changed.add(bookKey(x.ids));
-      trialSaved = confirmErase = false;
+      keepTrial(x);
+      confirmErase = confirmRestart = false;
+      trialNotice = "";
       if (op === "nextVial") {
         save();
         render();
@@ -3743,9 +3918,16 @@ app.onclick = (e) => {
       sessions.clear();
       changed.clear();
       trial = undefined;
-      confirmErase = trialSaved = false;
+      confirmErase = confirmRestart = choosing = resultOpen = false;
+      trialNotice = "";
       blindSize = 0;
       schedule(0);
+      // Tests now save themselves, so a reset has to clear them too.
+      try {
+        localStorage.removeItem(trialKey);
+      } catch {
+        storage = false;
+      }
       restoreTrials();
       focusNote = -1;
       showcase = 0;
@@ -3807,7 +3989,7 @@ function captureAura() {
     .map((x) => {
       const token =
         newTrialTokens.get(x) ??
-        Object.keys(vault).find((k) => vault[k].join() === x.ids.join()) ??
+        Object.keys(vault).findLast((k) => vault[k].join() === x.ids.join()) ??
         crypto.randomUUID();
       newTrialTokens.set(x, token);
       vault[token] = x.ids;

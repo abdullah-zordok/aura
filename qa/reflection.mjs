@@ -179,7 +179,8 @@ try {
           ]);
         }
       };
-      await click("storeTrial");
+      const more = () => p.locator(".resultMore > summary").press("Enter");
+      await more();
       await go("gift");
       await perform("giftitem:0", "add");
       await go("blind");
@@ -242,6 +243,7 @@ try {
       await count(first === 0 || first === 2 ? 1 : 0);
       assert.deepEqual(await stored(), snapshot);
       await p.reload();
+      await more();
       await click("crossOpen");
       await check();
       const ids = JSON.parse(snapshot[0]).books[0].ids;
@@ -269,6 +271,7 @@ try {
           books,
         );
         await p.reload();
+        await more();
         await click("crossOpen");
       };
       await fixture([other, rotated]);
